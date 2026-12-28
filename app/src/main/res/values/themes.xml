@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.AbyssalJellyfish" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/abyss_aqua</item>
+        <item name="colorOnPrimary">@color/abyss_on_accent</item>
+        <item name="colorSecondary">@color/abyss_coral</item>
+        <item name="colorTertiary">@color/abyss_violet</item>
+        <item name="android:colorBackground">@color/abyss_bg</item>
+        <item name="colorSurface">@color/abyss_surface</item>
+        <item name="colorOnSurface">@color/abyss_text_primary</item>
+        <item name="colorOutline">@color/abyss_stroke</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <style name="Widget.Abyssal.SegmentButton" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:textColor">@color/abyss_text_primary</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:minHeight">38dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="strokeColor">@color/abyss_stroke</item>
+        <item name="backgroundTint">@color/segment_button_tint</item>
+        <item name="cornerRadius">10dp</item>
+    </style>
+</resources>

@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Bioluminescent outer halo -->
+    <path android:pathData="M54,44m-28,0a28,28 0,1 1,56 0a28,28 0,1 1,-56 0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="54"
+                android:centerY="44"
+                android:gradientRadius="28"
+                android:type="radial">
+                <item android:color="#552EE8D6" android:offset="0" />
+                <item android:color="#229B6BFF" android:offset="0.6" />
+                <item android:color="#00000000" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Tentacles -->
+    <path
+        android:pathData="M42,52 C39,62 45,70 40,81"
+        android:strokeColor="#AA2EE8D6"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.8" />
+    <path
+        android:pathData="M49,53 C47,64 52,72 48,84"
+        android:strokeColor="#CCFF6B9D"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.1" />
+    <path
+        android:pathData="M59,53 C61,64 56,72 60,84"
+        android:strokeColor="#CC9B6BFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.1" />
+    <path
+        android:pathData="M66,52 C69,62 63,70 68,81"
+        android:strokeColor="#AA2EE8D6"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.8" />
+
+    <!-- Jellyfish bell dome -->
+    <path
+        android:pathData="M34,51 C34,35 43,27 54,27 C65,27 74,35 74,51 Q64,47 54,51 Q44,47 34,51 Z"
+        android:strokeColor="#CC9DFBF1"
+        android:strokeWidth="1.4">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="54"
+                android:centerY="39"
+                android:gradientRadius="22"
+                android:type="radial">
+                <item android:color="#EEFFFFFF" android:offset="0" />
+                <item android:color="#CC2EE8D6" android:offset="0.45" />
+                <item android:color="#889B6BFF" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Glowing coral core -->
+    <path
+        android:fillColor="#CCFF6B9D"
+        android:pathData="M47,45 C47,37 61,37 61,45 Q54,48 47,45 Z" />
+</vector>

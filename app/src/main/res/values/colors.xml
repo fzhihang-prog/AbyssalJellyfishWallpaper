@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="abyss_bg">#030916</color>
+    <color name="abyss_surface">#CC071326</color>
+    <color name="abyss_surface_elevated">#E60B1A33</color>
+    <color name="abyss_stroke">#332EE8D6</color>
+    <color name="abyss_aqua">#2EE8D6</color>
+    <color name="abyss_aqua_dim">#262EE8D6</color>
+    <color name="abyss_coral">#FF6B9D</color>
+    <color name="abyss_violet">#9B6BFF</color>
+    <color name="abyss_text_primary">#EEF9FF</color>
+    <color name="abyss_text_secondary">#99C5E4F7</color>
+    <color name="abyss_on_accent">#021318</color>
+</resources>
