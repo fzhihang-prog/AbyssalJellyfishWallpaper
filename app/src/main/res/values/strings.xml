@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Abyssal Biolume 水母動態桌布</string>
-    <string name="wallpaper_label">Abyssal Biolume 深海發光水母</string>
-    <string name="wallpaper_description">參考 Antigravity Abyssal Biolume 深海生物發光風格，專為 Galaxy Z Fold 8 摺疊雙螢幕、120Hz LTPO AMOLED 與 Material You 最佳化的動態桌布。</string>
+    <string name="app_name">Kurage ASCII 水母動態桌布</string>
+    <string name="wallpaper_label">Kurage Ocean ASCII 水母</string>
+    <string name="wallpaper_description">延續 Kurage Ocean Theme 的深海生物螢光 ASCII Art 水母風格，專為 Samsung Galaxy Z Fold 8 摺疊雙螢幕、120Hz LTPO AMOLED 與 Material You 最佳化的原生動態桌布。</string>
 
-    <string name="preview_title">Abyssal Biolume</string>
+    <string name="preview_title">Kurage Ocean ASCII</string>
     <string name="preview_hint">左右拖曳預覽畫面可測試主畫面滑頁視差</string>
     <string name="action_apply_wallpaper">套用至桌面與鎖定畫面</string>
     <string name="action_hide_controls">收合設定</string>
@@ -15,18 +15,19 @@
     <string name="preview_mode_cover">封面 10:16</string>
     <string name="preview_mode_unfolded">展開 4:3</string>
 
-    <string name="section_palette">深海生物光主題色盤（同步 Material You）</string>
-    <string name="palette_abyssal">Abyssal</string>
-    <string name="palette_amoled">AMOLED 黑</string>
-    <string name="palette_coral">珊瑚紫光</string>
-    <string name="palette_arctic">極光深藍</string>
+    <string name="section_palette">Kurage 主題色盤（同步 Material You）</string>
+    <string name="palette_hybrid">Kurage</string>
+    <string name="palette_auto">Auto</string>
+    <string name="palette_think">Think</string>
+    <string name="palette_amoled">AMOLED</string>
 
-    <string name="section_motion">動態水母與深海氛圍</string>
+    <string name="section_motion">ASCII 矩陣與深海動態</string>
+    <string name="label_ascii_scale">ASCII 字元尺寸</string>
     <string name="label_density">水母數量密度</string>
     <string name="label_speed">游動與脈動速度</string>
-    <string name="label_glow">生物發光強度</string>
-    <string name="label_caustics">搖曳水波焦散光束</string>
-    <string name="label_marine_snow">漂浮海洋雪與發光微粒</string>
+    <string name="label_glow">生物螢光輝光</string>
+    <string name="label_grid">終端機藍圖背景網格</string>
+    <string name="label_sparkles">漂浮 ASCII 微粒 (::)</string>
 
     <string name="section_parallax">3D 深海景深視差</string>
     <string name="label_swipe_parallax">主畫面滑頁視差</string>
@@ -37,8 +38,8 @@
     <string name="fps_120">120Hz 流暢</string>
     <string name="fps_60">60Hz 均衡</string>
     <string name="fps_30">30Hz 省電</string>
-    <string name="label_amoled_black">AMOLED 純黑深海底色（像素關閉省電）</string>
+    <string name="label_amoled_black">AMOLED 純黑底色（像素關閉省電）</string>
     <string name="label_battery_throttle">低電量或省電模式自動降載至 30Hz</string>
 
-    <string name="error_wallpaper_picker_unavailable">此裝置無法直接開啟系統動態桌布選擇器，請至「設定 > 桌布與風格」手動選取 Abyssal Biolume。</string>
+    <string name="error_wallpaper_picker_unavailable">此裝置無法直接開啟系統動態桌布選擇器，請至「設定 > 桌布與風格」手動選取 Kurage Ocean ASCII 水母。</string>
 </resources>

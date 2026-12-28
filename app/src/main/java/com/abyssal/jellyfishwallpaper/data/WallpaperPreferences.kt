@@ -7,7 +7,7 @@ import com.abyssal.jellyfishwallpaper.model.ThemePalette
 import com.abyssal.jellyfishwallpaper.model.WallpaperConfig
 
 /**
- * 管理動態桌布設定持久化，並通知 WallpaperService 與預覽畫面即時套用變更。
+ * 管理 Kurage ASCII 動態桌布設定持久化，並通知 WallpaperService 與預覽畫面即時套用變更。
  */
 class WallpaperPreferences(context: Context) {
 
@@ -16,12 +16,13 @@ class WallpaperPreferences(context: Context) {
 
     fun load(): WallpaperConfig {
         return WallpaperConfig(
-            palette = ThemePalette.fromId(prefs.getString(KEY_PALETTE, ThemePalette.ABYSSAL_BIOLUME.id)),
+            palette = ThemePalette.fromId(prefs.getString(KEY_PALETTE, ThemePalette.KURAGE_HYBRID.id)),
+            asciiScale = prefs.getFloat(KEY_ASCII_SCALE, 1.0f).coerceIn(0.75f, 1.35f),
             densityMultiplier = prefs.getFloat(KEY_DENSITY, 1.0f).coerceIn(0.5f, 1.5f),
             swimSpeed = prefs.getFloat(KEY_SPEED, 1.0f).coerceIn(0.4f, 1.6f),
             glowIntensity = prefs.getFloat(KEY_GLOW, 1.0f).coerceIn(0.5f, 1.4f),
-            enableCaustics = prefs.getBoolean(KEY_CAUSTICS, true),
-            enableMarineSnow = prefs.getBoolean(KEY_MARINE_SNOW, true),
+            enableGrid = prefs.getBoolean(KEY_GRID, true),
+            enableSparkles = prefs.getBoolean(KEY_SPARKLES, true),
             enableSwipeParallax = prefs.getBoolean(KEY_SWIPE_PARALLAX, true),
             enableGyroParallax = prefs.getBoolean(KEY_GYRO_PARALLAX, true),
             gyroSensitivity = prefs.getFloat(KEY_GYRO_SENSITIVITY, 1.0f).coerceIn(0.3f, 1.5f),
@@ -34,11 +35,12 @@ class WallpaperPreferences(context: Context) {
     fun save(config: WallpaperConfig) {
         prefs.edit()
             .putString(KEY_PALETTE, config.palette.id)
+            .putFloat(KEY_ASCII_SCALE, config.asciiScale)
             .putFloat(KEY_DENSITY, config.densityMultiplier)
             .putFloat(KEY_SPEED, config.swimSpeed)
             .putFloat(KEY_GLOW, config.glowIntensity)
-            .putBoolean(KEY_CAUSTICS, config.enableCaustics)
-            .putBoolean(KEY_MARINE_SNOW, config.enableMarineSnow)
+            .putBoolean(KEY_GRID, config.enableGrid)
+            .putBoolean(KEY_SPARKLES, config.enableSparkles)
             .putBoolean(KEY_SWIPE_PARALLAX, config.enableSwipeParallax)
             .putBoolean(KEY_GYRO_PARALLAX, config.enableGyroParallax)
             .putFloat(KEY_GYRO_SENSITIVITY, config.gyroSensitivity)
@@ -57,13 +59,14 @@ class WallpaperPreferences(context: Context) {
     }
 
     companion object {
-        const val PREFS_NAME = "abyssal_jellyfish_prefs"
+        const val PREFS_NAME = "kurage_ascii_wallpaper_prefs"
         const val KEY_PALETTE = "palette"
+        const val KEY_ASCII_SCALE = "ascii_scale"
         const val KEY_DENSITY = "density"
         const val KEY_SPEED = "speed"
         const val KEY_GLOW = "glow"
-        const val KEY_CAUSTICS = "caustics"
-        const val KEY_MARINE_SNOW = "marine_snow"
+        const val KEY_GRID = "enable_grid"
+        const val KEY_SPARKLES = "enable_sparkles"
         const val KEY_SWIPE_PARALLAX = "swipe_parallax"
         const val KEY_GYRO_PARALLAX = "gyro_parallax"
         const val KEY_GYRO_SENSITIVITY = "gyro_sensitivity"

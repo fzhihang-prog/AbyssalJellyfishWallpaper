@@ -1,28 +1,29 @@
-# Abyssal Biolume — Galaxy Z Fold 8 水母動態桌布
+# Kurage Ocean ASCII — Galaxy Z Fold 8 水母動態桌布
 
-參考 Google Antigravity「Abyssal Biolume」深海生物發光主題所開發的原生 Android 動態桌布（`WallpaperService`），專為 **Samsung Galaxy Z Fold 8** 摺疊雙螢幕、120Hz LTPO AMOLED 顯示與 Material You 動態取色最佳化。
+延續個人 Antigravity **Kurage Ocean Theme** 視覺語彙所開發的原生 Android 動態桌布（`WallpaperService`），以深海暗底終端藍圖網格結合即時單寬字元（` .:;to%SX#8@`）ASCII Art 發光水母，專為 **Samsung Galaxy Z Fold 8** 摺疊雙螢幕、120Hz LTPO AMOLED 與 Material You 動態取色最佳化。
 
 ## 核心特色
 
-- **原生動態桌布架構**：完整保留 Samsung One UI 摺疊工具列（Taskbar）、多視窗與多工手勢，支援同時套用於主畫面與鎖定畫面。
-- **Fold 8 摺疊／展開雙螢幕自適應構圖**：
-  - **封面螢幕（5.5 吋、10:16）**：聚焦 3 隻分層水母與俐落焦散光束，保持桌面圖示區簡潔清晰。
-  - **展開內頁（7.6 吋、4:3）**：平順過渡至 7 隻水母全景深海構圖，並於中軸摺痕兩側均衡分佈。
-- **4 組深海生物光色盤＋Material You 動態取色**：
-  - 內建 `Abyssal Biolume`、`AMOLED 極黑深淵`、`珊瑚紫光海溝`、`極光冰藍深海`，透過 `WallpaperColors` 即時同步系統配色。
-- **主畫面滑頁視差＋陀螺儀 3D 景深**：
-  - 支援滑動桌面分頁的多層景深視差，以及具備自動握持角度歸零（Auto-Recentering）與旋轉軸對應的陀螺儀 3D 感應。
-- **LTPO 120Hz 與 AMOLED 省電控制**：
-  - 透過 `Surface.setFrameRate()` 配合 LTPO 螢幕動態調整更新率（120Hz / 60Hz / 30Hz）、支援 AMOLED 純黑深海底色、低電量（≤ 20%）或省電模式自動降載至 30Hz，螢幕隱藏立即釋放繪圖與感測器資源。
+- **即時 ASCII Art 水母光柵引擎**：將 3D 脈動傘膜、半透明中空內腔、放射脈絡、流體口腕與觸手即時投影至單寬字元密度場（` .:;to%SX#8@`），搭配生物螢光底暈、4×3 終端機藍圖格線與漂浮微粒（`::`）。
+- **四組 Kurage 官方色盤＋Material You 動態取色**：
+  - `Kurage`（預設雙色：`#67E8F9` 青藍 ＋ `#A78BFA` 紫羅蘭，背景 `#07090E`）
+  - `Kurage Auto`（深海青藍：`#5EEAD4` ＋ `#38BDF8`，背景 `#060A0F`）
+  - `Kurage Think`（深邃紫羅蘭：`#A78BFA` ＋ `#C4B5FD`，背景 `#08070F`）
+  - `AMOLED 純黑`（`#000000` 極致純黑省電底色＋青紫雙色霓虹 ASCII）
+- **Galaxy Z Fold 8 摺疊雙螢幕自適應**：
+  - 封面螢幕（5.5 吋 10:16）：聚焦 2 隻主要 ASCII 水母與精煉字元網格。
+  - 展開內頁（7.6 吋 4:3）：自動延展為左右對稱的全景 ASCII 水母群，中央留白避開摺痕並確保桌面圖示與小工具清晰易讀。
+- **滑頁視差＋陀螺儀 3D 景深＋LTPO 120Hz 省電**：
+  - 支援主畫面滑頁視差、自動歸零陀螺儀 3D 感應、ASCII 字元尺寸調整、`Surface.setFrameRate()` 動態更新率（120Hz／60Hz／30Hz）與低電量（≤ 20%）自動降載。
 
 ## 建置與安裝
 
-詳細開發環境與工具版本請參閱 [GEMINI.md](GEMINI.md)。
+詳細環境與工具版本請參閱 [GEMINI.md](GEMINI.md)。
 
 ```bash
 # 編譯 Debug APK
 gradle assembleDebug
 
-# 透過 ADB 安裝至 Galaxy Z Fold 8
+# 透過 ADB 覆蓋安裝至 Galaxy Z Fold 8
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```

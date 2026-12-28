@@ -4,85 +4,77 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.Shader
+import android.graphics.Typeface
 import com.abyssal.jellyfishwallpaper.model.ThemePalette
 import com.abyssal.jellyfishwallpaper.model.WallpaperConfig
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
-import kotlin.random.Random
+import kotlin.math.sqrt
 
 /**
- * 深海生物發光水母（Abyssal Biolume）硬體加速 Canvas 渲染引擎。
+ * Kurage Ocean Theme 即時 ASCII Art 水母動態渲染引擎。
  *
- * 設計重點：
- * 1. 全程預配置 Paint 與 Path 物件，確保在 Galaxy Z Fold 8 120Hz LTPO 螢幕上幾乎零 GC 抖動。
- * 2. 支援摺疊／展開（10:16 封面 ↔ 4:3 展開內頁）平順過渡與中軸平衡構圖。
- * 3. 多層景深（遠／中／近）結合主畫面滑頁視差與陀螺儀 3D 傾角感應。
+ * 忠實重現使用者設計的 Kurage Theme 視覺語言：
+ * 1. 深海暗底搭配精密終端藍圖網格（每 4×4 ASCII 字元格對齊一條細線）。
+ * 2. 即時將立體脈動的半透明水母傘膜、內部發光器官、裙邊與流體觸手光柵化至單寬字元密度場，
+ *    依亮度精準映射為 ASCII 字元階梯 ` .:;to%SX#8@`。
+ * 3. 在 Fold 8 展開 4:3 大螢幕上呈現左右兩側對稱構圖（中央留白保護摺痕與桌面小工具），
+ *    在封面 10:16 螢幕上聚焦優雅漂浮的雙水母構圖。
+ * 4. 預配置密度與色彩陣列緩衝區，確保 120Hz LTPO 更新率下近乎零 GC 壓力。
  */
 class AbyssalRenderer {
 
-    private data class JellyfishEntity(
+    private data class AsciiJellyfish(
         val id: Int,
-        var normX: Float,          // 歸一化水平位置 (-0.12 .. 1.12)
-        var normY: Float,          // 歸一化垂直位置 (-0.18 .. 1.18)
+        var normX: Float,          // 歸一化中心 X (0..1)
+        var normY: Float,          // 歸一化中心 Y (0..1)
+        val anchorX: Float,        // 展開模式目標水平錨點（維持左右平衡構圖）
+        val anchorY: Float,        // 基礎垂直錨點
         val depthLayer: Int,       // 0 = 遠景, 1 = 中景, 2 = 近景
-        val depthScale: Float,     // 尺寸倍率
-        val colorIndex: Int,       // 對應 ThemePalette.jellyColors 索引
+        val sizeRatio: Float,      // 相對於螢幕短邊之傘膜半徑比例
+        val colorChannel: Float,   // 0f = 主色(青藍), 1f = 副色(紫羅蘭)
         var phase: Float,          // 傘膜脈動相位
         val pulseFreq: Float,      // 脈動頻率 (Hz)
-        val driftVx: Float,        // 基礎水平漂移速度
-        val baseUpVy: Float,       // 基礎向上浮升速度
-        val tiltSeed: Float,       // 身體微幅擺動相位
-        val tentacleCount: Int,    // 細長觸手數量
-        val oralArmCount: Int,     // 中央流體口腕數量
-        val unfoldedOnly: Boolean, // true 表示僅在展開大螢幕或高密度下漸顯
-        var visibilityAlpha: Float // 隨摺疊／展開平順淡入淡出 (0..1)
+        val baseTiltDeg: Float,    // 基礎斜角（水母自然斜向漂浮）
+        val swimOrbitX: Float,     // 水平漂浮振幅
+        val swimOrbitY: Float,     // 垂直浮沉振幅
+        val orbitSpeed: Float,     // 漂浮週期速度
+        val tentacleCount: Int,    // 觸手條數
+        val unfoldedOnly: Boolean, // 僅在展開 4:3 或高密度時平順浮現
+        var visibilityAlpha: Float
     )
 
-    private data class MarineSnowParticle(
+    private data class AsciiSparkle(
         var normX: Float,
         var normY: Float,
-        val depth: Float,          // 0.25 .. 1.0
-        val radiusDp: Float,
-        val driftX: Float,
-        val driftY: Float,
-        val twinklePhase: Float,
-        val twinkleSpeed: Float,
-        val colorSlot: Int         // -1 = 雪白微光, 0..2 = 對應生物發光點綴
+        val depth: Float,
+        val vx: Float,
+        val vy: Float,
+        val phase: Float,
+        val speed: Float,
+        val isSecondaryColor: Boolean,
+        val cluster2x2: Boolean
     )
 
-    private data class CausticRay(
-        val anchorX: Float,        // 頂部進光位置 (0..1)
-        val baseAngleDeg: Float,   // 光束傾角
-        val widthRatio: Float,     // 光束寬度比例
-        val lengthRatio: Float,    // 光束深度比例
-        val swayPhase: Float,
-        val swaySpeed: Float,
-        val intensity: Float
-    )
-
-    private val random = Random(20261228L)
-
-    // 固定池大小，切換摺疊與密度時不重建記憶體，改以平順淡入淡出控制
-    private val jellyfishPool = ArrayList<JellyfishEntity>(MAX_JELLYFISH)
-    private val snowPool = ArrayList<MarineSnowParticle>(MAX_MARINE_SNOW)
-    private val causticRays = ArrayList<CausticRay>(MAX_CAUSTICS)
+    private val jellyfishPool = ArrayList<AsciiJellyfish>(MAX_JELLYFISH)
+    private val sparkles = ArrayList<AsciiSparkle>(MAX_SPARKLES)
 
     private var config: WallpaperConfig = WallpaperConfig()
     private var profile: FoldDisplayProfile = FoldDisplayProfile.fromSurface(1248, 1972, 3f)
     private var isLowPowerThrottled: Boolean = false
 
-    // 動畫與平順過渡狀態
     private var elapsedSeconds: Float = 0f
-    private var smoothUnfold: Float = 0f
     private var targetSwipeOffset: Float = 0.5f
     private var smoothSwipeOffset: Float = 0.5f
     private var targetGyroX: Float = 0f
@@ -90,38 +82,36 @@ class AbyssalRenderer {
     private var smoothGyroX: Float = 0f
     private var smoothGyroY: Float = 0f
 
-    // 快取背景漸層，僅在尺寸或配色變更時重建
-    private var bgShader: Shader? = null
-    private var vignetteShader: Shader? = null
+    // ASCII 密度場緩衝區（避免影格間配置記憶體）
+    private var gridCols: Int = 0
+    private var gridRows: Int = 0
+    private var cellW: Float = 24f
+    private var cellH: Float = 30f
+    private var densityBuf = FloatArray(1)
+    private var colorMixBuf = FloatArray(1)
+    private var shimmerBuf = FloatArray(1)
+
+    // 快取背景漸層
     private var cachedWidth: Int = 0
     private var cachedHeight: Int = 0
     private var cachedPaletteId: String = ""
     private var cachedPureBlack: Boolean = false
+    private var cachedAsciiScale: Float = -1f
 
-    // 重複使用的繪圖物件（零影格配置）
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val vignettePaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val causticPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val snowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val bellFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val bellStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val ambientGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val gridLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
+        strokeWidth = 1f
     }
-    private val tentaclePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
+    private val asciiGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
     }
-    private val oralArmPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
+    private val asciiTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.MONOSPACE
+        textAlign = Paint.Align.CENTER
+        isFakeBoldText = true
     }
-
-    private val reusablePath = Path()
-    private val bellPath = Path()
-    private val innerBellPath = Path()
 
     init {
         initSceneEntities()
@@ -129,89 +119,68 @@ class AbyssalRenderer {
 
     private fun initSceneEntities() {
         jellyfishPool.clear()
-        // 精心編排 11 隻分層水母槽位：前 3 隻為封面螢幕焦點構圖，後續槽位在 Fold 8 展開時平順加入兩側形成全景深海
+        // 精心參照 Kurage Theme 雙側構圖（左主水母＋左下伴隨水母、右主水母＋右上遠景水母）
         val presets = arrayOf(
-            // (normX, normY, depthLayer, depthScale, colorIndex, unfoldedOnly)
-            PresetJelly(0.24f, 0.34f, 0, 0.54f, 2, false), // 封面遠景紫羅蘭
-            PresetJelly(0.74f, 0.62f, 1, 0.84f, 1, false), // 封面中景珊瑚粉
-            PresetJelly(0.36f, 0.72f, 2, 1.06f, 0, false), // 封面近景主視覺青藍
-            // 以下於 Fold 8 展開 4:3 大螢幕或高密度模式時平順顯現（左右分佈避免過度擠在中軸摺痕上）
-            PresetJelly(0.84f, 0.24f, 0, 0.48f, 0, true),  // 右上遠景青藍
-            PresetJelly(0.14f, 0.78f, 0, 0.52f, 1, true),  // 左下遠景珊瑚粉
-            PresetJelly(0.18f, 0.28f, 1, 0.80f, 0, true),  // 左上中景青藍
-            PresetJelly(0.82f, 0.46f, 1, 0.88f, 2, true),  // 右側中景紫羅蘭
-            PresetJelly(0.64f, 0.22f, 2, 0.98f, 1, true),  // 右上近景珊瑚粉
-            PresetJelly(0.26f, 0.56f, 1, 0.76f, 2, true),  // 左中景紫羅蘭
-            PresetJelly(0.52f, 0.86f, 0, 0.50f, 0, true),  // 底部遠景青藍
-            PresetJelly(0.88f, 0.78f, 2, 0.94f, 0, true)   // 右下近景青藍
+            // 封面與展開皆顯示的核心水母（左前青藍主水母＋右下紫羅蘭伴隨水母）
+            PresetJelly(0.24f, 0.38f, 2, 0.145f, 0.0f, 18f, 0.040f, 0.065f, 0.24f, 7, false),
+            PresetJelly(0.74f, 0.62f, 1, 0.125f, 1.0f, -20f, 0.045f, 0.060f, 0.21f, 6, false),
+            // Fold 8 展開 4:3 全景自動顯現的對稱水母群（左下方紫羅蘭、右上方紫羅蘭遠景、右側青藍主水母）
+            PresetJelly(0.78f, 0.36f, 2, 0.142f, 0.0f, -26f, 0.042f, 0.062f, 0.22f, 7, true),
+            PresetJelly(0.22f, 0.68f, 1, 0.118f, 1.0f, 14f, 0.036f, 0.058f, 0.26f, 6, true),
+            PresetJelly(0.67f, 0.19f, 0, 0.088f, 1.0f, -12f, 0.030f, 0.045f, 0.19f, 5, true),
+            PresetJelly(0.36f, 0.20f, 0, 0.082f, 0.0f, 16f, 0.032f, 0.048f, 0.20f, 5, true)
         )
 
         presets.forEachIndexed { idx, p ->
-            val speedByDepth = when (p.depthLayer) {
-                0 -> 0.011f
-                1 -> 0.018f
-                else -> 0.025f
-            }
             jellyfishPool.add(
-                JellyfishEntity(
+                AsciiJellyfish(
                     id = idx,
-                    normX = p.normX,
-                    normY = p.normY,
+                    normX = p.anchorX,
+                    normY = p.anchorY,
+                    anchorX = p.anchorX,
+                    anchorY = p.anchorY,
                     depthLayer = p.depthLayer,
-                    depthScale = p.depthScale,
-                    colorIndex = p.colorIndex,
-                    phase = (idx * 1.17f) % TWO_PI,
-                    pulseFreq = 0.28f + (idx % 4) * 0.045f,
-                    driftVx = (if (idx % 2 == 0) 1f else -1f) * (0.0045f + (idx % 3) * 0.002f),
-                    baseUpVy = speedByDepth,
-                    tiltSeed = idx * 1.93f,
-                    tentacleCount = if (p.depthLayer == 0) 5 else if (p.depthLayer == 1) 7 else 9,
-                    oralArmCount = if (p.depthLayer == 0) 2 else 4,
+                    sizeRatio = p.sizeRatio,
+                    colorChannel = p.colorChannel,
+                    phase = (idx * 1.45f) % TWO_PI,
+                    pulseFreq = 0.29f + (idx % 3) * 0.045f,
+                    baseTiltDeg = p.baseTiltDeg,
+                    swimOrbitX = p.swimOrbitX,
+                    swimOrbitY = p.swimOrbitY,
+                    orbitSpeed = p.orbitSpeed,
+                    tentacleCount = p.tentacleCount,
                     unfoldedOnly = p.unfoldedOnly,
                     visibilityAlpha = if (p.unfoldedOnly) 0f else 1f
                 )
             )
         }
-        // 依深度由遠到近排序，確保近景水母自然覆蓋遠景
         jellyfishPool.sortBy { it.depthLayer }
 
-        snowPool.clear()
-        for (i in 0 until MAX_MARINE_SNOW) {
-            val depth = 0.25f + random.nextFloat() * 0.75f
-            snowPool.add(
-                MarineSnowParticle(
-                    normX = random.nextFloat(),
-                    normY = random.nextFloat(),
+        sparkles.clear()
+        for (i in 0 until MAX_SPARKLES) {
+            val depth = 0.35f + ((i * 37) % 100) / 100f * 0.65f
+            sparkles.add(
+                AsciiSparkle(
+                    normX = ((i * 29 + 11) % 94 + 3) / 100f,
+                    normY = ((i * 53 + 7) % 92 + 4) / 100f,
                     depth = depth,
-                    radiusDp = 0.8f + depth * 1.9f,
-                    driftX = (random.nextFloat() - 0.5f) * 0.008f,
-                    driftY = -(0.004f + depth * 0.012f),
-                    twinklePhase = random.nextFloat() * TWO_PI,
-                    twinkleSpeed = 0.6f + random.nextFloat() * 1.4f,
-                    colorSlot = if (i % 5 == 0) i % 3 else -1
-                )
-            )
-        }
-
-        causticRays.clear()
-        for (i in 0 until MAX_CAUSTICS) {
-            val spread = (i + 0.5f) / MAX_CAUSTICS.toFloat()
-            causticRays.add(
-                CausticRay(
-                    anchorX = spread * 1.15f - 0.075f,
-                    baseAngleDeg = -14f + spread * 28f,
-                    widthRatio = 0.065f + (i % 3) * 0.028f,
-                    lengthRatio = 0.56f + (i % 4) * 0.10f,
-                    swayPhase = i * 1.3f,
-                    swaySpeed = 0.22f + (i % 3) * 0.07f,
-                    intensity = 0.45f + (i % 3) * 0.2f
+                    vx = (((i * 19) % 21) - 10) * 0.00055f,
+                    vy = -(0.003f + depth * 0.006f),
+                    phase = (i * 1.37f) % TWO_PI,
+                    speed = 0.7f + (i % 4) * 0.35f,
+                    isSecondaryColor = i % 3 == 0,
+                    cluster2x2 = i % 2 == 0
                 )
             )
         }
     }
 
     fun updateConfig(newConfig: WallpaperConfig) {
+        val scaleChanged = abs(this.config.asciiScale - newConfig.asciiScale) > 0.005f
         this.config = newConfig
+        if (scaleChanged && profile.width > 0 && profile.height > 0) {
+            rebuildGridBuffers()
+        }
     }
 
     fun updateSurface(
@@ -221,13 +190,9 @@ class AbyssalRenderer {
         forcedMode: FoldDisplayMode? = null
     ) {
         if (width <= 0 || height <= 0) return
-        val newProfile = FoldDisplayProfile.fromSurface(width, height, density, forcedMode)
-        val firstInit = cachedWidth == 0
-        this.profile = newProfile
-        if (firstInit) {
-            smoothUnfold = newProfile.unfoldFactor
-        }
+        this.profile = FoldDisplayProfile.fromSurface(width, height, density, forcedMode)
         rebuildStaticShadersIfNeeded()
+        rebuildGridBuffers()
     }
 
     fun setSwipeOffset(xOffset: Float) {
@@ -245,121 +210,75 @@ class AbyssalRenderer {
 
     fun currentProfile(): FoldDisplayProfile = profile
 
-    /**
-     * 推進物理與動畫狀態並繪製單一影格。
-     */
     fun renderFrame(canvas: Canvas, deltaSeconds: Float) {
         val dt = deltaSeconds.coerceIn(0.001f, 0.06f)
         val speedScale = config.swimSpeed * (if (isLowPowerThrottled) 0.72f else 1f)
         elapsedSeconds += dt * speedScale
 
-        // 平順內插摺疊切換、滑頁視差與陀螺儀傾角
         val lerpRate = (dt * 4.5f).coerceAtMost(1f)
-        smoothUnfold += (profile.unfoldFactor - smoothUnfold) * (dt * 2.8f).coerceAtMost(1f)
         smoothSwipeOffset += (targetSwipeOffset - smoothSwipeOffset) * lerpRate
         smoothGyroX += (targetGyroX - smoothGyroX) * lerpRate
         smoothGyroY += (targetGyroY - smoothGyroY) * lerpRate
 
         rebuildStaticShadersIfNeeded()
+        if (gridCols <= 0 || gridRows <= 0) {
+            rebuildGridBuffers()
+        }
+
         updateEntities(dt * speedScale)
 
         val w = profile.width.toFloat()
         val h = profile.height.toFloat()
 
-        // 1. 深海漸層底色（支援 AMOLED 純黑）
+        // 1. 深海終端暗底漸層（支援 AMOLED 純黑）
         canvas.drawRect(0f, 0f, w, h, bgPaint)
 
-        // 2. 搖曳水波焦散光束
-        if (config.enableCaustics) {
-            drawCausticRays(canvas, w, h)
+        // 2. 極柔和環境深海微光（AMOLED 純黑時保持極低調以省電）
+        if (!config.isPureBlackBackground()) {
+            canvas.drawRect(0f, 0f, w, h, ambientGlowPaint)
         }
 
-        // 3. 遠景海洋雪粒子
-        if (config.enableMarineSnow) {
-            drawMarineSnowLayer(canvas, w, h, nearLayer = false)
+        // 3. 精密終端機藍圖網格（對齊 4×4 ASCII 字元方格，支援視差微移）
+        if (config.enableGrid) {
+            drawTerminalGrid(canvas, w, h)
         }
 
-        // 4. 分層繪製生物發光水母（遠景 -> 中景 -> 近景）
-        drawJellyfishLayers(canvas, w, h)
-
-        // 5. 近景發光浮游微粒
-        if (config.enableMarineSnow && !isLowPowerThrottled) {
-            drawMarineSnowLayer(canvas, w, h, nearLayer = true)
+        // 4. 清空 ASCII 密度場並光柵化漂浮微粒與所有水母
+        clearAsciiBuffers()
+        if (config.enableSparkles) {
+            rasterizeSparkles()
         }
+        rasterizeAllJellyfish()
 
-        // 6. 微幅邊緣深海暗角，確保桌面圖示與小工具清晰易讀
-        canvas.drawRect(0f, 0f, w, h, vignettePaint)
+        // 5. 將密度場渲染為帶微幅螢光輝光的單寬 ASCII 字元矩陣
+        drawAsciiField(canvas)
     }
 
-    private fun updateEntities(dt: Float) {
-        // 根據目前摺疊狀態與使用者密度滑桿，決定應啟用的水母數量
-        val baseCount = if (profile.isUnfolded) 7 else 3
-        val targetCount = (baseCount * config.densityMultiplier).roundToInt()
-            .coerceIn(2, MAX_JELLYFISH)
+    private fun rebuildGridBuffers() {
+        val w = profile.width.toFloat()
+        val h = profile.height.toFloat()
+        if (w <= 0f || h <= 0f) return
 
-        var activeCoverSlots = 0
-        var activeExtraSlots = 0
-        val extraQuota = (targetCount - 3).coerceAtLeast(0)
+        val scale = config.asciiScale.coerceIn(0.75f, 1.35f)
+        cachedAsciiScale = scale
 
-        for (j in jellyfishPool) {
-            val shouldBeVisible = if (!j.unfoldedOnly) {
-                activeCoverSlots++
-                activeCoverSlots <= targetCount
-            } else {
-                val show = activeExtraSlots < extraQuota
-                if (show) activeExtraSlots++
-                show
-            }
+        val targetCellH = (profile.baseCellDp * profile.density * scale).coerceIn(14f, 64f)
+        val targetCellW = targetCellH * 0.66f
 
-            val targetAlpha = if (shouldBeVisible) 1f else 0f
-            j.visibilityAlpha += (targetAlpha - j.visibilityAlpha) * (dt * 2.2f).coerceAtMost(1f)
+        gridCols = max(18, floor(w / targetCellW).toInt()).coerceAtMost(140)
+        gridRows = max(24, floor(h / targetCellH).toInt()).coerceAtMost(160)
+        cellW = w / gridCols.toFloat()
+        cellH = h / gridRows.toFloat()
 
-            // 推進傘膜脈動相位：收縮期推進速度較快，舒張期緩慢滑行
-            j.phase = (j.phase + dt * j.pulseFreq * TWO_PI) % TWO_PI
-            val contractionBurst = max(0f, sin(j.phase)).pow(2.2f)
-            val thrust = j.baseUpVy * (0.42f + 1.45f * contractionBurst)
-
-            // 優雅弧形橫向微擺
-            val sway = sin(elapsedSeconds * 0.45f + j.tiltSeed) * 0.008f
-            j.normX += (j.driftVx + sway) * dt
-            j.normY -= thrust * dt
-
-            // 越過頂部後平順從海底底部重新浮現
-            if (j.normY < -0.22f) {
-                j.normY = 1.20f
-                // 在展開模式稍微避開正中央 0.45..0.55 摺痕區，讓畫面雙側更平衡
-                var nextX = 0.12f + ((j.normX + 0.37f) % 0.76f)
-                if (profile.isUnfolded && nextX in 0.45f..0.55f) {
-                    nextX = if (j.id % 2 == 0) 0.28f else 0.72f
-                }
-                j.normX = nextX
-            }
-            if (j.normX < -0.14f) j.normX = 1.14f
-            if (j.normX > 1.14f) j.normX = -0.14f
+        val total = gridCols * gridRows
+        if (densityBuf.size != total) {
+            densityBuf = FloatArray(total)
+            colorMixBuf = FloatArray(total)
+            shimmerBuf = FloatArray(total)
         }
 
-        if (config.enableMarineSnow) {
-            val activeSnow = activeMarineSnowCount()
-            for (i in 0 until activeSnow) {
-                val p = snowPool[i]
-                val swayX = sin(elapsedSeconds * 0.35f + p.twinklePhase) * 0.004f
-                p.normX += (p.driftX + swayX) * dt
-                p.normY += p.driftY * dt
-
-                if (p.normY < -0.04f) {
-                    p.normY = 1.04f
-                    p.normX = (p.normX + 0.29f) % 1.0f
-                }
-                if (p.normX < -0.04f) p.normX += 1.08f
-                if (p.normX > 1.04f) p.normX -= 1.08f
-            }
-        }
-    }
-
-    private fun activeMarineSnowCount(): Int {
-        val base = profile.marineSnowCount
-        val scaled = if (isLowPowerThrottled) (base * 0.5f).roundToInt() else base
-        return scaled.coerceIn(18, MAX_MARINE_SNOW)
+        // 設定單寬字體大小，略大於格寬使字元呈現緊密精緻的終端 ASCII 質感
+        asciiTextPaint.textSize = cellH * 0.94f
     }
 
     private fun rebuildStaticShadersIfNeeded() {
@@ -376,433 +295,435 @@ class AbyssalRenderer {
         cachedPureBlack = pureBlack
 
         val topColor = if (pureBlack) Color.BLACK else palette.bgTop
-        val midColor = if (pureBlack) Color.parseColor("#02050A") else palette.bgMid
+        val midColor = if (pureBlack) Color.BLACK else palette.bgMid
         val bottomColor = if (pureBlack) Color.BLACK else palette.bgBottom
 
-        bgShader = LinearGradient(
+        bgPaint.shader = LinearGradient(
             0f, 0f, 0f, h.toFloat(),
             intArrayOf(topColor, midColor, bottomColor),
-            floatArrayOf(0f, 0.48f, 1f),
+            floatArrayOf(0f, 0.5f, 1f),
             Shader.TileMode.CLAMP
         )
-        bgPaint.shader = bgShader
 
-        val radius = max(w, h) * 0.78f
-        vignetteShader = RadialGradient(
-            w * 0.5f, h * 0.45f, radius,
+        val glowR = max(w, h) * 0.72f
+        val gCol = palette.ambientGlowColor
+        ambientGlowPaint.shader = RadialGradient(
+            w * 0.5f, h * 0.44f, glowR,
             intArrayOf(
-                Color.TRANSPARENT,
-                Color.argb(if (pureBlack) 40 else 72, 0, 2, 8),
-                Color.argb(if (pureBlack) 90 else 155, 0, 1, 5)
-            ),
-            floatArrayOf(0.45f, 0.80f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        vignettePaint.shader = vignetteShader
-    }
-
-    private fun parallaxOffsetX(depthMultiplier: Float, width: Float): Float {
-        var dx = 0f
-        if (config.enableSwipeParallax) {
-            dx += (0.5f - smoothSwipeOffset) * width * 0.14f * depthMultiplier
-        }
-        if (config.enableGyroParallax && !isLowPowerThrottled) {
-            dx += smoothGyroX * width * 0.065f * config.gyroSensitivity * depthMultiplier
-        }
-        return dx
-    }
-
-    private fun parallaxOffsetY(depthMultiplier: Float, height: Float): Float {
-        if (!config.enableGyroParallax || isLowPowerThrottled) return 0f
-        return smoothGyroY * height * 0.045f * config.gyroSensitivity * depthMultiplier
-    }
-
-    private fun drawCausticRays(canvas: Canvas, w: Float, h: Float) {
-        val rayCount = profile.causticRayCount.coerceAtMost(causticRays.size)
-        val pureBlackFactor = if (config.isPureBlackBackground()) 0.52f else 1.0f
-        val glowBoost = config.glowIntensity * pureBlackFactor
-        val baseColor = config.palette.causticColor
-        val r = Color.red(baseColor)
-        val g = Color.green(baseColor)
-        val b = Color.blue(baseColor)
-
-        val parallaxShift = parallaxOffsetX(0.35f, w)
-
-        for (i in 0 until rayCount) {
-            val ray = causticRays[i]
-            val sway = sin(elapsedSeconds * ray.swaySpeed + ray.swayPhase)
-            val shimmer = 0.62f + 0.38f * cos(elapsedSeconds * (ray.swaySpeed * 1.4f) + ray.swayPhase)
-            val alpha = (24f * ray.intensity * shimmer * glowBoost).roundToInt().coerceIn(4, 52)
-
-            val topX = ray.anchorX * w + parallaxShift + sway * w * 0.04f
-            val topHalfW = w * ray.widthRatio * 0.42f
-            val length = h * ray.lengthRatio
-            val angleRad = Math.toRadians((ray.baseAngleDeg + sway * 5.5f).toDouble())
-            val bottomCenterX = topX + (sin(angleRad) * length).toFloat()
-            val bottomHalfW = topHalfW * 3.1f
-
-            reusablePath.reset()
-            reusablePath.moveTo(topX - topHalfW, -h * 0.04f)
-            reusablePath.lineTo(topX + topHalfW, -h * 0.04f)
-            reusablePath.lineTo(bottomCenterX + bottomHalfW, length)
-            reusablePath.lineTo(bottomCenterX - bottomHalfW, length)
-            reusablePath.close()
-
-            causticPaint.shader = LinearGradient(
-                topX, 0f, bottomCenterX, length,
-                intArrayOf(
-                    Color.argb(alpha, r, g, b),
-                    Color.argb((alpha * 0.42f).roundToInt(), r, g, b),
-                    Color.TRANSPARENT
-                ),
-                floatArrayOf(0f, 0.52f, 1f),
-                Shader.TileMode.CLAMP
-            )
-            canvas.drawPath(reusablePath, causticPaint)
-        }
-    }
-
-    private fun drawMarineSnowLayer(canvas: Canvas, w: Float, h: Float, nearLayer: Boolean) {
-        val count = activeMarineSnowCount()
-        val palette = config.palette
-        val glowScale = config.glowIntensity * (if (config.isPureBlackBackground()) 0.85f else 1f)
-
-        for (i in 0 until count) {
-            val p = snowPool[i]
-            val isNear = p.depth >= 0.72f
-            if (isNear != nearLayer) continue
-
-            val px = p.normX * w + parallaxOffsetX(p.depth * 0.9f, w)
-            val py = p.normY * h + parallaxOffsetY(p.depth * 0.9f, h)
-            val wrappedX = ((px % w) + w) % w
-            val wrappedY = ((py % h) + h) % h
-
-            val twinkle = 0.45f + 0.55f * sin(elapsedSeconds * p.twinkleSpeed + p.twinklePhase)
-            val color = if (p.colorSlot >= 0) palette.jellyColors[p.colorSlot] else palette.snowColor
-            val alpha = ((45f + p.depth * 115f) * twinkle * glowScale).roundToInt().coerceIn(18, 220)
-            val radius = p.radiusDp * profile.density * (0.75f + 0.25f * twinkle)
-
-            // 較近微粒加上柔和發光外圈
-            if (isNear && radius > 3.2f) {
-                snowPaint.color = withAlpha(color, (alpha * 0.28f).roundToInt())
-                canvas.drawCircle(wrappedX, wrappedY, radius * 2.5f, snowPaint)
-            }
-            snowPaint.color = withAlpha(color, alpha)
-            canvas.drawCircle(wrappedX, wrappedY, radius, snowPaint)
-        }
-    }
-
-    private fun drawJellyfishLayers(canvas: Canvas, w: Float, h: Float) {
-        val palette = config.palette
-        val baseUnit = min(w, h) * 0.095f * profile.scaleFactor
-
-        for (j in jellyfishPool) {
-            if (j.visibilityAlpha <= 0.02f) continue
-
-            val depthParallax = when (j.depthLayer) {
-                0 -> 0.36f
-                1 -> 0.78f
-                else -> 1.24f
-            }
-            val depthOpacity = when (j.depthLayer) {
-                0 -> 0.44f
-                1 -> 0.78f
-                else -> 0.96f
-            }
-
-            val cx = j.normX * w + parallaxOffsetX(depthParallax, w)
-            val cy = j.normY * h + parallaxOffsetY(depthParallax, h)
-            val radius = baseUnit * j.depthScale
-
-            // 視錐剔除，節省離屏繪圖成本
-            if (cx < -radius * 3.2f || cx > w + radius * 3.2f ||
-                cy < -radius * 5.0f || cy > h + radius * 3.5f
-            ) {
-                continue
-            }
-
-            val primaryColor = palette.jellyColors[j.colorIndex % palette.jellyColors.size]
-            val accentColor = palette.jellyColors[(j.colorIndex + 1) % palette.jellyColors.size]
-            val masterAlpha = (j.visibilityAlpha * depthOpacity).coerceIn(0f, 1f)
-
-            drawSingleJellyfish(
-                canvas = canvas,
-                j = j,
-                cx = cx,
-                cy = cy,
-                baseRadius = radius,
-                primaryColor = primaryColor,
-                accentColor = accentColor,
-                masterAlpha = masterAlpha
-            )
-        }
-    }
-
-    private fun drawSingleJellyfish(
-        canvas: Canvas,
-        j: JellyfishEntity,
-        cx: Float,
-        cy: Float,
-        baseRadius: Float,
-        primaryColor: Int,
-        accentColor: Int,
-        masterAlpha: Float
-    ) {
-        // 傘膜脈動變形：sin(phase) > 0 時收縮變窄拉長，< 0 時舒張變寬
-        val pulse = sin(j.phase)
-        val bellRx = baseRadius * (1.0f - 0.14f * pulse)
-        val bellRy = baseRadius * (0.76f + 0.16f * pulse)
-        val glowFactor = config.glowIntensity * masterAlpha
-        val coreBrightness = 0.76f + 0.24f * max(0f, pulse)
-
-        // 游動傾角隨水平漂移微幅擺動
-        val tiltDeg = sin(elapsedSeconds * 0.5f + j.tiltSeed) * 11f + j.driftVx * 520f
-
-        canvas.save()
-        canvas.translate(cx, cy)
-        canvas.rotate(tiltDeg)
-
-        // A. 柔和生物發光外暈（深海微光散射）
-        val auraRadius = bellRx * 2.35f
-        glowPaint.shader = RadialGradient(
-            0f, -bellRy * 0.12f, auraRadius,
-            intArrayOf(
-                withAlpha(primaryColor, (72f * glowFactor * coreBrightness).roundToInt()),
-                withAlpha(accentColor, (26f * glowFactor).roundToInt()),
-                Color.TRANSPARENT
-            ),
-            floatArrayOf(0f, 0.45f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawCircle(0f, -bellRy * 0.12f, auraRadius, glowPaint)
-
-        // B. 細長生物發光觸手（繪於傘膜下緣之後）
-        drawTentacles(canvas, j, bellRx, bellRy, primaryColor, accentColor, masterAlpha, pulse)
-
-        // C. 中央半透明波浪口腕（Oral Arms）
-        drawOralArms(canvas, j, bellRx, bellRy, accentColor, primaryColor, masterAlpha)
-
-        // D. 半透明發光傘膜（Bell Dome）
-        bellPath.reset()
-        val rimY = bellRy * 0.18f
-        val domeTopY = -bellRy * 1.05f
-        bellPath.moveTo(-bellRx, rimY)
-        bellPath.cubicTo(
-            -bellRx * 1.04f, -bellRy * 0.56f,
-            -bellRx * 0.56f, domeTopY,
-            0f, domeTopY
-        )
-        bellPath.cubicTo(
-            bellRx * 0.56f, domeTopY,
-            bellRx * 1.04f, -bellRy * 0.56f,
-            bellRx, rimY
-        )
-        // 傘膜底部微幅波浪裙邊
-        val scallops = 4
-        val stepX = (bellRx * 2f) / scallops
-        for (s in 0 until scallops) {
-            val sx0 = bellRx - s * stepX
-            val sx1 = sx0 - stepX
-            val midX = (sx0 + sx1) * 0.5f
-            val waveLift = bellRy * (0.14f + 0.05f * sin(j.phase + s * 1.2f))
-            bellPath.quadTo(midX, rimY - waveLift, sx1, rimY)
-        }
-        bellPath.close()
-
-        bellFillPaint.shader = RadialGradient(
-            0f, -bellRy * 0.34f, bellRx * 1.25f,
-            intArrayOf(
-                withAlpha(Color.WHITE, (135f * masterAlpha * coreBrightness).roundToInt()),
-                withAlpha(primaryColor, (150f * masterAlpha).roundToInt()),
-                withAlpha(accentColor, (78f * masterAlpha).roundToInt()),
-                withAlpha(primaryColor, (32f * masterAlpha).roundToInt())
-            ),
-            floatArrayOf(0f, 0.34f, 0.72f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawPath(bellPath, bellFillPaint)
-
-        // E. 內層發光核心器官（隨每次脈動發亮）
-        innerBellPath.reset()
-        val coreRx = bellRx * 0.46f
-        val coreRy = bellRy * 0.56f
-        innerBellPath.moveTo(-coreRx, -bellRy * 0.08f)
-        innerBellPath.cubicTo(
-            -coreRx * 0.95f, -coreRy * 1.08f,
-            coreRx * 0.95f, -coreRy * 1.08f,
-            coreRx, -bellRy * 0.08f
-        )
-        innerBellPath.quadTo(0f, bellRy * 0.06f, -coreRx, -bellRy * 0.08f)
-        innerBellPath.close()
-
-        bellFillPaint.shader = RadialGradient(
-            0f, -coreRy * 0.5f, coreRx * 1.3f,
-            intArrayOf(
-                withAlpha(Color.WHITE, (195f * masterAlpha * coreBrightness).roundToInt()),
-                withAlpha(accentColor, (145f * masterAlpha * coreBrightness).roundToInt()),
+                Color.argb(26, Color.red(gCol), Color.green(gCol), Color.blue(gCol)),
+                Color.argb(10, Color.red(gCol), Color.green(gCol), Color.blue(gCol)),
                 Color.TRANSPARENT
             ),
             floatArrayOf(0f, 0.55f, 1f),
             Shader.TileMode.CLAMP
         )
-        canvas.drawPath(innerBellPath, bellFillPaint)
-
-        // F. 傘膜放射狀微光脈絡（Radial Canals）
-        bellStrokePaint.shader = null
-        bellStrokePaint.color = withAlpha(Color.WHITE, (70f * masterAlpha).roundToInt())
-        bellStrokePaint.strokeWidth = max(1.1f, baseRadius * 0.018f)
-        val ribOffsets = floatArrayOf(-0.62f, -0.30f, 0f, 0.30f, 0.62f)
-        for (rf in ribOffsets) {
-            reusablePath.reset()
-            reusablePath.moveTo(0f, domeTopY * 0.88f)
-            reusablePath.quadTo(bellRx * rf * 0.9f, -bellRy * 0.45f, bellRx * rf, rimY - bellRy * 0.04f)
-            canvas.drawPath(reusablePath, bellStrokePaint)
-        }
-
-        // G. 傘膜高光外輪廓與發光裙邊
-        bellStrokePaint.color = withAlpha(lightenColor(primaryColor, 0.48f), (175f * masterAlpha).roundToInt())
-        bellStrokePaint.strokeWidth = max(1.6f, baseRadius * 0.028f)
-        canvas.drawPath(bellPath, bellStrokePaint)
-
-        canvas.restore()
     }
 
-    private fun drawOralArms(
-        canvas: Canvas,
-        j: JellyfishEntity,
-        bellRx: Float,
-        bellRy: Float,
-        accentColor: Int,
-        primaryColor: Int,
-        masterAlpha: Float
-    ) {
-        val count = j.oralArmCount
-        val armLength = bellRy * 2.55f
-        val startY = bellRy * 0.02f
+    private fun updateEntities(dt: Float) {
+        val baseCount = profile.baseJellyfishCount
+        val targetCount = (baseCount * config.densityMultiplier).roundToInt()
+            .coerceIn(1, MAX_JELLYFISH)
 
+        var activeCover = 0
+        var activeExtra = 0
+        val extraQuota = (targetCount - 2).coerceAtLeast(0)
+
+        for (j in jellyfishPool) {
+            val shouldShow = if (!j.unfoldedOnly) {
+                activeCover++
+                activeCover <= targetCount
+            } else {
+                val show = activeExtra < extraQuota
+                if (show) activeExtra++
+                show
+            }
+
+            val targetAlpha = if (shouldShow) 1f else 0f
+            j.visibilityAlpha += (targetAlpha - j.visibilityAlpha) * (dt * 2.4f).coerceAtMost(1f)
+
+            // 推進水母傘膜脈動週期與優雅漂浮軌跡
+            j.phase = (j.phase + dt * j.pulseFreq * TWO_PI) % TWO_PI
+            val orbitT = elapsedSeconds * j.orbitSpeed + j.id * 1.7f
+
+            // 封面模式集中於中央偏上下；展開模式呈現 Kurage 左右雙側全景構圖
+            val targetAnchorX = if (profile.isUnfolded) {
+                j.anchorX
+            } else {
+                when (j.id) {
+                    0 -> 0.44f
+                    1 -> 0.62f
+                    else -> j.anchorX
+                }
+            }
+            val targetAnchorY = if (profile.isUnfolded) {
+                j.anchorY
+            } else {
+                when (j.id) {
+                    0 -> 0.34f
+                    1 -> 0.68f
+                    else -> j.anchorY
+                }
+            }
+
+            val pulseLift = -max(0f, sin(j.phase)).pow(1.8f) * 0.018f
+            val desiredX = targetAnchorX + sin(orbitT) * j.swimOrbitX
+            val desiredY = targetAnchorY + cos(orbitT * 0.78f) * j.swimOrbitY + pulseLift
+            j.normX += (desiredX - j.normX) * (dt * 3.0f).coerceAtMost(1f)
+            j.normY += (desiredY - j.normY) * (dt * 3.0f).coerceAtMost(1f)
+        }
+
+        if (config.enableSparkles) {
+            val count = activeSparkleCount()
+            for (i in 0 until count) {
+                val s = sparkles[i]
+                s.normX += s.vx * dt
+                s.normY += s.vy * dt
+                if (s.normY < 0.02f) s.normY = 0.98f
+                if (s.normX < 0.02f) s.normX = 0.98f
+                if (s.normX > 0.98f) s.normX = 0.02f
+            }
+        }
+    }
+
+    private fun activeSparkleCount(): Int {
+        val base = profile.sparkleCount
+        return if (isLowPowerThrottled) (base / 2).coerceAtLeast(6) else base.coerceAtMost(MAX_SPARKLES)
+    }
+
+    private fun parallaxCellsX(depthMult: Float): Float {
+        var dx = 0f
+        if (config.enableSwipeParallax) {
+            dx += (0.5f - smoothSwipeOffset) * gridCols * 0.14f * depthMult
+        }
+        if (config.enableGyroParallax && !isLowPowerThrottled) {
+            dx += smoothGyroX * gridCols * 0.065f * config.gyroSensitivity * depthMult
+        }
+        return dx
+    }
+
+    private fun parallaxCellsY(depthMult: Float): Float {
+        if (!config.enableGyroParallax || isLowPowerThrottled) return 0f
+        return smoothGyroY * gridRows * 0.045f * config.gyroSensitivity * depthMult
+    }
+
+    private fun drawTerminalGrid(canvas: Canvas, w: Float, h: Float) {
+        val gridCol = config.palette.gridColor
+        val alpha = if (config.isPureBlackBackground()) 14 else 22
+        gridLinePaint.color = Color.argb(alpha, Color.red(gridCol), Color.green(gridCol), Color.blue(gridCol))
+        gridLinePaint.strokeWidth = max(1f, profile.density * 0.55f)
+
+        // 每個方格約包覆 4×3 個 ASCII 字元，呈現 Kurage Theme 獨特的精密藍圖方格感
+        val majorStepX = cellW * 4f
+        val majorStepY = cellH * 3f
+        val shiftX = ((parallaxCellsX(0.22f) * cellW) % majorStepX + majorStepX) % majorStepX
+        val shiftY = ((parallaxCellsY(0.22f) * cellH) % majorStepY + majorStepY) % majorStepY
+
+        var x = shiftX
+        while (x <= w) {
+            canvas.drawLine(x, 0f, x, h, gridLinePaint)
+            x += majorStepX
+        }
+        var y = shiftY
+        while (y <= h) {
+            canvas.drawLine(0f, y, w, y, gridLinePaint)
+            y += majorStepY
+        }
+    }
+
+    private fun clearAsciiBuffers() {
+        densityBuf.fill(0f)
+        colorMixBuf.fill(0f)
+        shimmerBuf.fill(0f)
+    }
+
+    private fun rasterizeSparkles() {
+        val count = activeSparkleCount()
         for (i in 0 until count) {
-            val frac = if (count <= 1) 0f else (i.toFloat() / (count - 1) - 0.5f) * 2f
-            val baseX = frac * bellRx * 0.36f
-            val wavePhase = j.phase * 1.1f + i * 1.45f + elapsedSeconds * 1.4f
+            val s = sparkles[i]
+            val col = ((s.normX * gridCols + parallaxCellsX(s.depth * 0.7f)).roundToInt() % gridCols + gridCols) % gridCols
+            val row = ((s.normY * gridRows + parallaxCellsY(s.depth * 0.7f)).roundToInt() % gridRows + gridRows) % gridRows
+            val twinkle = 0.25f + 0.75f * (0.5f + 0.5f * sin(elapsedSeconds * s.speed + s.phase))
+            val d = 0.22f * twinkle
+            val mix = if (s.isSecondaryColor) 1f else 0f
 
-            reusablePath.reset()
-            reusablePath.moveTo(baseX, startY)
-
-            val segments = 8
-            for (s in 1..segments) {
-                val t = s.toFloat() / segments
-                val amp = bellRx * (0.14f + 0.24f * t)
-                val x = baseX + sin(wavePhase - t * 4.4f) * amp
-                val y = startY + armLength * t
-                reusablePath.lineTo(x, y)
-            }
-
-            oralArmPaint.strokeWidth = max(2.2f, bellRx * 0.09f)
-            oralArmPaint.shader = LinearGradient(
-                baseX, startY, baseX, startY + armLength,
-                intArrayOf(
-                    withAlpha(accentColor, (120f * masterAlpha).roundToInt()),
-                    withAlpha(primaryColor, (72f * masterAlpha).roundToInt()),
-                    Color.TRANSPARENT
-                ),
-                floatArrayOf(0f, 0.55f, 1f),
-                Shader.TileMode.CLAMP
-            )
-            canvas.drawPath(reusablePath, oralArmPaint)
-        }
-    }
-
-    private fun drawTentacles(
-        canvas: Canvas,
-        j: JellyfishEntity,
-        bellRx: Float,
-        bellRy: Float,
-        primaryColor: Int,
-        accentColor: Int,
-        masterAlpha: Float,
-        pulse: Float
-    ) {
-        val count = j.tentacleCount
-        val startY = bellRy * 0.14f
-        val maxLen = bellRy * (3.15f + 0.25f * pulse)
-
-        for (i in 0 until count) {
-            val frac = if (count <= 1) 0f else (i.toFloat() / (count - 1) - 0.5f) * 2f
-            val anchorX = frac * bellRx * 0.86f
-            val length = maxLen * (0.76f + 0.24f * (1f - abs(frac)))
-            val wavePhase = j.phase * 0.95f + i * 0.88f + elapsedSeconds * 1.75f
-
-            reusablePath.reset()
-            reusablePath.moveTo(anchorX, startY)
-
-            val segments = 10
-            var tipX = anchorX
-            var tipY = startY
-            for (s in 1..segments) {
-                val t = s.toFloat() / segments
-                val dragSpread = frac * bellRx * 0.22f * t
-                val wave = sin(wavePhase - t * 5.2f) * bellRx * (0.08f + 0.26f * t)
-                tipX = anchorX + dragSpread + wave
-                tipY = startY + length * t
-                reusablePath.lineTo(tipX, tipY)
-            }
-
-            val tint = if (i % 3 == 0) accentColor else primaryColor
-            tentaclePaint.strokeWidth = max(1.0f, bellRx * (0.022f + (if (i % 2 == 0) 0.008f else 0f)))
-            tentaclePaint.shader = LinearGradient(
-                anchorX, startY, anchorX, startY + length,
-                intArrayOf(
-                    withAlpha(tint, (150f * masterAlpha).roundToInt()),
-                    withAlpha(tint, (80f * masterAlpha).roundToInt()),
-                    Color.TRANSPARENT
-                ),
-                floatArrayOf(0f, 0.62f, 1f),
-                Shader.TileMode.CLAMP
-            )
-            canvas.drawPath(reusablePath, tentaclePaint)
-
-            // 觸手中段偶發生物發光小光點
-            if (j.depthLayer >= 1 && i % 2 == 0) {
-                val beadT = 0.42f + 0.22f * sin(elapsedSeconds * 0.9f + i).coerceIn(-1f, 1f)
-                val beadX = anchorX + frac * bellRx * 0.22f * beadT +
-                    sin(wavePhase - beadT * 5.2f) * bellRx * (0.08f + 0.26f * beadT)
-                val beadY = startY + length * beadT
-                snowPaint.color = withAlpha(lightenColor(tint, 0.55f), (155f * masterAlpha).roundToInt())
-                canvas.drawCircle(beadX, beadY, max(1.5f, bellRx * 0.026f), snowPaint)
+            stampCell(col, row, d, mix, 0.2f)
+            if (s.cluster2x2) {
+                stampCell(col + 1, row, d * 0.85f, mix, 0.1f)
+                stampCell(col, row + 1, d * 0.75f, mix, 0.15f)
+                stampCell(col + 1, row + 1, d * 0.65f, mix, 0.05f)
             }
         }
     }
 
-    private fun withAlpha(color: Int, alpha: Int): Int {
-        return Color.argb(
-            alpha.coerceIn(0, 255),
-            Color.red(color),
-            Color.green(color),
-            Color.blue(color)
+    private fun rasterizeAllJellyfish() {
+        val minDimPx = min(profile.width, profile.height).toFloat()
+
+        for (j in jellyfishPool) {
+            if (j.visibilityAlpha <= 0.03f) continue
+
+            val depthMult = when (j.depthLayer) {
+                0 -> 0.42f
+                1 -> 0.82f
+                else -> 1.24f
+            }
+            val depthBrightness = when (j.depthLayer) {
+                0 -> 0.66f
+                1 -> 0.88f
+                else -> 1.0f
+            }
+
+            val cxPx = j.normX * profile.width + parallaxCellsX(depthMult) * cellW
+            val cyPx = j.normY * profile.height + parallaxCellsY(depthMult) * cellH
+            val baseRadiusPx = minDimPx * j.sizeRatio * (if (profile.isUnfolded) 1.0f else 1.18f)
+
+            val pulse = sin(j.phase)
+            val bellRx = baseRadiusPx * (1.0f - 0.13f * pulse)
+            val bellRy = baseRadiusPx * (0.78f + 0.15f * pulse)
+
+            val tiltDeg = j.baseTiltDeg + sin(elapsedSeconds * 0.55f + j.id * 1.9f) * 9.5f
+            val tiltRad = Math.toRadians(tiltDeg.toDouble()).toFloat()
+            val cosT = cos(-tiltRad)
+            val sinT = sin(-tiltRad)
+            val cosFwd = cos(tiltRad)
+            val sinFwd = sin(tiltRad)
+
+            val masterScale = j.visibilityAlpha * depthBrightness
+
+            // A. 光柵化立體水母傘膜（含 3D 邊緣高光、半透明中空內腔、放射脈絡與波浪裙邊）
+            val bellPad = baseRadiusPx * 1.45f
+            val minCol = max(0, floor((cxPx - bellPad) / cellW).toInt())
+            val maxCol = min(gridCols - 1, ceil((cxPx + bellPad) / cellW).toInt())
+            val minRow = max(0, floor((cyPx - bellPad) / cellH).toInt())
+            val maxRow = min(gridRows - 1, ceil((cyPx + bellPad * 1.25f) / cellH).toInt())
+
+            for (row in minRow..maxRow) {
+                val py = (row + 0.5f) * cellH - cyPx
+                for (col in minCol..maxCol) {
+                    val px = (col + 0.5f) * cellW - cxPx
+
+                    // 轉入水母局部座標系（頂部為負 Y，觸手方向為正 Y）
+                    val lx = px * cosT - py * sinT
+                    val ly = px * sinT + py * cosT
+
+                    val nx = lx / bellRx
+                    val ny = ly / bellRy
+
+                    // 計算平滑圓頂外輪廓與底部波浪裙邊
+                    val scallop = 0.08f * sin(nx * 9.5f + j.phase * 1.2f)
+                    val rimLine = 0.20f + scallop
+
+                    if (abs(nx) <= 1.12f && ny >= -1.08f && ny <= rimLine + 0.18f) {
+                        val domeTop = if (abs(nx) < 1.0f) -sqrt(max(0f, 1f - nx * nx)) else 0.15f
+                        if (ny >= domeTop - 0.12f && ny <= rimLine + 0.12f) {
+                            // 計算距離外殼與裙邊的距離，營造真實半透明發光傘膜質感
+                            val radialDist = sqrt(nx * nx + (ny + 0.08f).coerceAtMost(0f).pow(2))
+                            val domeShell = exp(-((radialDist - 0.90f) / 0.19f).pow(2))
+                            val rimBand = exp(-((ny - rimLine) / 0.15f).pow(2)) *
+                                (1f - (nx * nx).coerceAtMost(1f) * 0.25f)
+
+                            // 內部發光核心與放射狀脈絡
+                            val coreDist = sqrt((nx * 1.75f).pow(2) + ((ny + 0.30f) * 1.55f).pow(2))
+                            val innerCore = exp(-coreDist * coreDist * 1.6f) * (0.68f + 0.22f * max(0f, pulse))
+                            val radialRibs = (0.5f + 0.5f * cos(nx * 13.5f)) *
+                                (1f - abs(ny + 0.25f)).coerceIn(0f, 1f) * 0.26f
+
+                            // 頂部外緣柔和衰減，避免生硬切齊
+                            val topMask = smoothStep(domeTop - 0.10f, domeTop + 0.14f, ny)
+                            val botMask = 1f - smoothStep(rimLine - 0.04f, rimLine + 0.12f, ny)
+                            val sideMask = 1f - smoothStep(0.86f, 1.08f, abs(nx))
+                            val insideMask = topMask * botMask * sideMask
+
+                            if (insideMask > 0.01f) {
+                                // 細微動態生物發光紋理，讓 ASCII 字元像真正在閃爍呼吸
+                                val bioRipple = 0.88f + 0.14f * sin(nx * 5.2f - ny * 4.5f + elapsedSeconds * 2.1f + j.id)
+                                val rawDensity = (
+                                    domeShell * 0.88f +
+                                        rimBand * 0.72f +
+                                        innerCore * 0.62f +
+                                        radialRibs
+                                    ) * insideMask * bioRipple * masterScale
+
+                                if (rawDensity > 0.06f) {
+                                    // 在 Hybrid 雙色模式下，同一隻水母邊緣也可帶有一點微妙漸層色調
+                                    val edgeTint = (j.colorChannel + (if (j.colorChannel < 0.5f) 0.12f else -0.12f) * rimBand)
+                                        .coerceIn(0f, 1f)
+                                    stampCell(col, row, rawDensity, edgeTint, bioRipple - 0.85f)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // B. 光柵化中央流體口腕與細長觸手（沿著彎曲曲線於密度場中沉積字元）
+            val maxTentacleLen = bellRy * (2.65f + 0.22f * pulse)
+            for (tIdx in 0 until j.tentacleCount) {
+                val frac = if (j.tentacleCount <= 1) 0f else (tIdx.toFloat() / (j.tentacleCount - 1) - 0.5f) * 2f
+                val isOralArm = abs(frac) <= 0.36f
+                val anchorLx = frac * bellRx * 0.78f
+                val startLy = bellRy * 0.16f
+                val strandLen = maxTentacleLen * (if (isOralArm) 0.94f else (0.72f + 0.25f * (1f - abs(frac))))
+                val wavePhase = j.phase * 0.9f + tIdx * 0.95f + elapsedSeconds * 1.65f
+
+                val steps = if (isLowPowerThrottled) 18 else 26
+                for (s in 0..steps) {
+                    val u = s.toFloat() / steps
+                    val swayAmp = bellRx * (0.10f + 0.34f * u * u)
+                    val dragSpread = frac * bellRx * 0.26f * u
+                    val lx = anchorLx + dragSpread + sin(wavePhase - u * 4.8f) * swayAmp
+                    val ly = startLy + strandLen * u
+
+                    // 轉回螢幕座標
+                    val wx = cxPx + lx * cosFwd - ly * sinFwd
+                    val wy = cyPx + lx * sinFwd + ly * cosFwd
+
+                    val cCenter = floor(wx / cellW).toInt()
+                    val rCenter = floor(wy / cellH).toInt()
+
+                    // 由近傘膜處較密 (% S o) 漸淡至尾端 (; : .)
+                    val taper = (1f - u).pow(1.25f)
+                    val baseStrength = (if (isOralArm) 0.74f else 0.54f) * (0.20f + 0.80f * taper) * masterScale
+                    val knotPulse = 0.86f + 0.18f * sin(u * 10f - elapsedSeconds * 2.5f + tIdx)
+                    val strength = baseStrength * knotPulse
+
+                    stampCell(cCenter, rCenter, strength, j.colorChannel, 0.08f)
+                    if (isOralArm && u < 0.72f) {
+                        // 中央口腕具較寬的流體層次
+                        stampCell(cCenter - 1, rCenter, strength * 0.56f, j.colorChannel, 0.04f)
+                        stampCell(cCenter + 1, rCenter, strength * 0.56f, j.colorChannel, 0.04f)
+                    } else if (u < 0.55f) {
+                        stampCell(cCenter + (if (s % 2 == 0) 1 else -1), rCenter, strength * 0.36f, j.colorChannel, 0.02f)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun stampCell(col: Int, row: Int, value: Float, colorMix: Float, shimmer: Float) {
+        if (col < 0 || col >= gridCols || row < 0 || row >= gridRows || value <= 0.01f) return
+        val idx = row * gridCols + col
+        val prev = densityBuf[idx]
+        // 使用平順疊加避免交疊水母過度飽和成死白
+        val combined = prev + value * (1f - prev * 0.55f)
+        if (value > prev * 0.45f) {
+            val blendWeight = (value / (prev + value + 0.0001f)).coerceIn(0f, 1f)
+            colorMixBuf[idx] = colorMixBuf[idx] * (1f - blendWeight) + colorMix * blendWeight
+        }
+        densityBuf[idx] = combined.coerceAtMost(1.15f)
+        shimmerBuf[idx] = shimmer
+    }
+
+    private fun drawAsciiField(canvas: Canvas) {
+        val palette = config.palette
+        val glowScale = config.glowIntensity.coerceIn(0.5f, 1.4f)
+        val rampLast = RAMP_STRINGS.size - 1
+        val baselineOffset = (asciiTextPaint.descent() + asciiTextPaint.ascent()) * 0.5f
+
+        for (row in 0 until gridRows) {
+            val cy = (row + 0.5f) * cellH
+            val rowOffset = row * gridCols
+
+            for (col in 0 until gridCols) {
+                val idx = rowOffset + col
+                val rawD = densityBuf[idx]
+                if (rawD < 0.055f) continue
+
+                val adjustedD = (rawD * (0.82f + 0.24f * glowScale)).coerceIn(0f, 1f)
+                val rampIdx = (adjustedD * rampLast).roundToInt().coerceIn(1, rampLast)
+                val cx = (col + 0.5f) * cellW
+                val mix = colorMixBuf[idx]
+
+                val glyphColor = computeAsciiColor(palette, adjustedD, mix)
+
+                // 高密度發光字元加上柔和生物螢光底暈（忠實還原終端螢光感）
+                if (rampIdx >= 6 && !isLowPowerThrottled) {
+                    val haloAlpha = ((adjustedD - 0.45f) * 86f * glowScale).roundToInt().coerceIn(6, 72)
+                    asciiGlowPaint.color = Color.argb(
+                        haloAlpha,
+                        Color.red(glyphColor),
+                        Color.green(glyphColor),
+                        Color.blue(glyphColor)
+                    )
+                    canvas.drawCircle(cx, cy, cellH * 0.78f, asciiGlowPaint)
+                }
+
+                val textAlpha = (75f + adjustedD * 180f).roundToInt().coerceIn(60, 255)
+                asciiTextPaint.color = Color.argb(
+                    textAlpha,
+                    Color.red(glyphColor),
+                    Color.green(glyphColor),
+                    Color.blue(glyphColor)
+                )
+                canvas.drawText(RAMP_STRINGS[rampIdx], cx, cy - baselineOffset, asciiTextPaint)
+            }
+        }
+    }
+
+    private fun computeAsciiColor(palette: ThemePalette, brightness: Float, channelMix: Float): Int {
+        val primaryColor = sampleRampColor(
+            palette.primaryAsciiLow,
+            palette.primaryAsciiMid,
+            palette.primaryAsciiHigh,
+            brightness
         )
+        if (channelMix <= 0.02f) return primaryColor
+
+        val secondaryColor = sampleRampColor(
+            palette.secondaryAsciiLow,
+            palette.secondaryAsciiMid,
+            palette.secondaryAsciiHigh,
+            brightness
+        )
+        if (channelMix >= 0.98f) return secondaryColor
+
+        return lerpColor(primaryColor, secondaryColor, channelMix)
     }
 
-    private fun lightenColor(color: Int, fraction: Float): Int {
-        val f = fraction.coerceIn(0f, 1f)
-        val r = (Color.red(color) + (255 - Color.red(color)) * f).roundToInt()
-        val g = (Color.green(color) + (255 - Color.green(color)) * f).roundToInt()
-        val b = (Color.blue(color) + (255 - Color.blue(color)) * f).roundToInt()
+    private fun sampleRampColor(low: Int, mid: Int, high: Int, t: Float): Int {
+        val clamped = t.coerceIn(0f, 1f)
+        return if (clamped < 0.62f) {
+            lerpColor(low, mid, clamped / 0.62f)
+        } else {
+            lerpColor(mid, high, (clamped - 0.62f) / 0.38f)
+        }
+    }
+
+    private fun lerpColor(c0: Int, c1: Int, t: Float): Int {
+        val f = t.coerceIn(0f, 1f)
+        val r = (Color.red(c0) + (Color.red(c1) - Color.red(c0)) * f).roundToInt()
+        val g = (Color.green(c0) + (Color.green(c1) - Color.green(c0)) * f).roundToInt()
+        val b = (Color.blue(c0) + (Color.blue(c1) - Color.blue(c0)) * f).roundToInt()
         return Color.rgb(r, g, b)
     }
 
+    private fun smoothStep(edge0: Float, edge1: Float, x: Float): Float {
+        if (edge1 <= edge0) return if (x >= edge1) 1f else 0f
+        val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
+        return t * t * (3f - 2f * t)
+    }
+
     private data class PresetJelly(
-        val normX: Float,
-        val normY: Float,
+        val anchorX: Float,
+        val anchorY: Float,
         val depthLayer: Int,
-        val depthScale: Float,
-        val colorIndex: Int,
+        val sizeRatio: Float,
+        val colorChannel: Float,
+        val baseTiltDeg: Float,
+        val swimOrbitX: Float,
+        val swimOrbitY: Float,
+        val orbitSpeed: Float,
+        val tentacleCount: Int,
         val unfoldedOnly: Boolean
     )
 
     companion object {
         private const val TWO_PI = (PI * 2.0).toFloat()
-        private const val MAX_JELLYFISH = 11
-        private const val MAX_MARINE_SNOW = 96
-        private const val MAX_CAUSTICS = 9
+        private const val MAX_JELLYFISH = 6
+        private const val MAX_SPARKLES = 24
+
+        // 與 Kurage Theme 完全一致的 12 階 ASCII 亮度字元表
+        private val RAMP_STRINGS = arrayOf(
+            " ", ".", ":", ";", "t", "o", "%", "S", "X", "#", "8", "@"
+        )
     }
 }

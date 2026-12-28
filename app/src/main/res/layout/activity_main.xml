@@ -5,7 +5,7 @@
     android:layout_height="match_parent"
     android:background="@color/abyss_bg">
 
-    <!-- 全螢幕即時水母動態預覽層 -->
+    <!-- 全螢幕即時 Kurage ASCII 水母預覽層 -->
     <com.abyssal.jellyfishwallpaper.ui.AbyssalPreviewView
         android:id="@+id/previewView"
         android:layout_width="0dp"
@@ -39,10 +39,11 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:fontFamily="monospace"
                 android:letterSpacing="0.04"
                 android:text="@string/preview_title"
                 android:textColor="@color/abyss_text_primary"
-                android:textSize="20sp"
+                android:textSize="19sp"
                 android:textStyle="bold" />
 
             <com.google.android.material.button.MaterialButton
@@ -61,12 +62,13 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:background="@drawable/bg_status_pill"
+            android:fontFamily="monospace"
             android:paddingStart="12dp"
             android:paddingTop="5dp"
             android:paddingEnd="12dp"
             android:paddingBottom="5dp"
             android:textColor="@color/abyss_aqua"
-            android:textSize="12sp" />
+            android:textSize="11sp" />
 
         <TextView
             android:layout_width="wrap_content"
@@ -77,7 +79,7 @@
             android:textSize="12sp" />
     </LinearLayout>
 
-    <!-- 底部浮動玻璃質感控制面板（展開 4:3 大螢幕自動置中限寬，保留兩側欣賞水母游動） -->
+    <!-- 底部浮動玻璃質感控制面板 -->
     <LinearLayout
         android:id="@+id/bottomSheetContainer"
         android:layout_width="0dp"
@@ -96,7 +98,6 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintWidth_max="560dp">
 
-        <!-- 主要一鍵套用動態桌布按鈕 -->
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnApplyWallpaper"
             android:layout_width="match_parent"
@@ -108,7 +109,6 @@
             app:backgroundTint="@color/abyss_aqua"
             app:cornerRadius="14dp" />
 
-        <!-- 可捲動進階參數設定區 -->
         <ScrollView
             android:id="@+id/settingsScroll"
             android:layout_width="match_parent"
@@ -167,7 +167,7 @@
                         android:text="@string/preview_mode_unfolded" />
                 </com.google.android.material.button.MaterialButtonToggleGroup>
 
-                <!-- 2. 主題色盤 -->
+                <!-- 2. Kurage 主題色盤 -->
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -182,19 +182,39 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
-                    app:checkedButton="@id/btnPaletteAbyssal"
+                    app:checkedButton="@id/btnPaletteHybrid"
                     app:selectionRequired="true"
                     app:singleSelection="true">
 
                     <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnPaletteAbyssal"
+                        android:id="@+id/btnPaletteHybrid"
                         style="@style/Widget.Abyssal.SegmentButton"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:paddingStart="4dp"
                         android:paddingEnd="4dp"
-                        android:text="@string/palette_abyssal" />
+                        android:text="@string/palette_hybrid" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnPaletteAuto"
+                        style="@style/Widget.Abyssal.SegmentButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:paddingStart="4dp"
+                        android:paddingEnd="4dp"
+                        android:text="@string/palette_auto" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnPaletteThink"
+                        style="@style/Widget.Abyssal.SegmentButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:paddingStart="4dp"
+                        android:paddingEnd="4dp"
+                        android:text="@string/palette_think" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnPaletteAmoled"
@@ -205,26 +225,6 @@
                         android:paddingStart="4dp"
                         android:paddingEnd="4dp"
                         android:text="@string/palette_amoled" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnPaletteCoral"
-                        style="@style/Widget.Abyssal.SegmentButton"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:paddingStart="4dp"
-                        android:paddingEnd="4dp"
-                        android:text="@string/palette_coral" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnPaletteArctic"
-                        style="@style/Widget.Abyssal.SegmentButton"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:paddingStart="4dp"
-                        android:paddingEnd="4dp"
-                        android:text="@string/palette_arctic" />
                 </com.google.android.material.button.MaterialButtonToggleGroup>
 
                 <TextView
@@ -235,7 +235,7 @@
                     android:textColor="@color/abyss_text_secondary"
                     android:textSize="12sp" />
 
-                <!-- 3. 動態與深海氛圍 -->
+                <!-- 3. ASCII 矩陣與深海動態 -->
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -255,6 +255,37 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
+                        android:text="@string/label_ascii_scale"
+                        android:textColor="@color/abyss_text_primary"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/txtAsciiScaleValue"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:textColor="@color/abyss_aqua"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/sliderAsciiScale"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:stepSize="0.05"
+                    android:value="1.0"
+                    android:valueFrom="0.75"
+                    android:valueTo="1.35" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
                         android:text="@string/label_density"
                         android:textColor="@color/abyss_text_primary"
                         android:textSize="13sp" />
@@ -263,6 +294,7 @@
                         android:id="@+id/txtDensityValue"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
                         android:textColor="@color/abyss_aqua"
                         android:textSize="13sp" />
                 </LinearLayout>
@@ -293,6 +325,7 @@
                         android:id="@+id/txtSpeedValue"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
                         android:textColor="@color/abyss_aqua"
                         android:textSize="13sp" />
                 </LinearLayout>
@@ -323,6 +356,7 @@
                         android:id="@+id/txtGlowValue"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
                         android:textColor="@color/abyss_aqua"
                         android:textSize="13sp" />
                 </LinearLayout>
@@ -337,18 +371,18 @@
                     android:valueTo="1.4" />
 
                 <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/switchCaustics"
+                    android:id="@+id/switchGrid"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/label_caustics"
+                    android:text="@string/label_grid"
                     android:textColor="@color/abyss_text_primary"
                     android:textSize="13sp" />
 
                 <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/switchMarineSnow"
+                    android:id="@+id/switchSparkles"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/label_marine_snow"
+                    android:text="@string/label_sparkles"
                     android:textColor="@color/abyss_text_primary"
                     android:textSize="13sp" />
 
@@ -395,6 +429,7 @@
                         android:id="@+id/txtGyroValue"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
                         android:textColor="@color/abyss_aqua"
                         android:textSize="13sp" />
                 </LinearLayout>

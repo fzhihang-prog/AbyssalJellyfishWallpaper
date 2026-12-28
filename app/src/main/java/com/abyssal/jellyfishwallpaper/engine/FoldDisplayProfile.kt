@@ -4,18 +4,15 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * 摺疊螢幕顯示型態分類，特別針對 Samsung Galaxy Z Fold 8 雙螢幕最佳化：
- * - COVER_COMPACT：封面螢幕（5.5 吋、10:16、1972×1248）與一般直向手機，聚焦精緻構圖。
- * - INNER_UNFOLDED：展開內頁大螢幕（7.6 吋、4:3、2448×1848）與平板，全景深海多水母構圖。
+ * 摺疊螢幕顯示型態分類，針對 Samsung Galaxy Z Fold 8 雙螢幕最佳化：
+ * - COVER_COMPACT：封面螢幕（5.5 吋、10:16、1972×1248），聚焦 2 隻主要 ASCII 水母。
+ * - INNER_UNFOLDED：展開內頁（7.6 吋、4:3、2448×1848），呈現與 Kurage Theme 一致的左右對稱全景 4 隻以上 ASCII 水母。
  */
 enum class FoldDisplayMode {
     COVER_COMPACT,
     INNER_UNFOLDED
 }
 
-/**
- * 根據實際 Surface 尺寸與像素密度計算當前摺疊構圖參數。
- */
 data class FoldDisplayProfile(
     val mode: FoldDisplayMode,
     val width: Int,
@@ -23,18 +20,13 @@ data class FoldDisplayProfile(
     val density: Float,
     val unfoldFactor: Float,
     val baseJellyfishCount: Int,
-    val causticRayCount: Int,
-    val marineSnowCount: Int,
-    val scaleFactor: Float
+    val sparkleCount: Int,
+    val baseCellDp: Float
 ) {
     val isUnfolded: Boolean
         get() = mode == FoldDisplayMode.INNER_UNFOLDED
 
     companion object {
-        /**
-         * 由寬高與像素密度自動判斷封面螢幕或展開內頁螢幕。
-         * Galaxy Z Fold 8 封面比例為 10:16（短/長 ≈ 0.625），展開內頁為 4:3（短/長 = 0.75，且 sw ≥ 600dp）。
-         */
         fun fromSurface(
             width: Int,
             height: Int,
@@ -62,10 +54,9 @@ data class FoldDisplayProfile(
                     height = safeH,
                     density = safeDensity,
                     unfoldFactor = 0f,
-                    baseJellyfishCount = 3,
-                    causticRayCount = 5,
-                    marineSnowCount = 46,
-                    scaleFactor = (minDim / 1080f).coerceIn(0.65f, 1.35f)
+                    baseJellyfishCount = 2,
+                    sparkleCount = 12,
+                    baseCellDp = 9.5f
                 )
                 FoldDisplayMode.INNER_UNFOLDED -> FoldDisplayProfile(
                     mode = FoldDisplayMode.INNER_UNFOLDED,
@@ -73,10 +64,9 @@ data class FoldDisplayProfile(
                     height = safeH,
                     density = safeDensity,
                     unfoldFactor = 1f,
-                    baseJellyfishCount = 7,
-                    causticRayCount = 9,
-                    marineSnowCount = 86,
-                    scaleFactor = (minDim / 1500f).coerceIn(0.78f, 1.45f)
+                    baseJellyfishCount = 4,
+                    sparkleCount = 22,
+                    baseCellDp = 10.5f
                 )
             }
         }

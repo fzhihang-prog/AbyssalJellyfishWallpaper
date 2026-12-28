@@ -6,117 +6,69 @@
     android:viewportWidth="320"
     android:viewportHeight="320">
 
-    <!-- Deep sea gradient -->
-    <path android:pathData="M0,0h320v320h-320z">
+    <!-- Kurage 深海終端暗底 -->
+    <path android:fillColor="#07090E" android:pathData="M0,0h320v320h-320z" />
+
+    <!-- 終端藍圖格線 -->
+    <path
+        android:pathData="M40,0v320 M80,0v320 M120,0v320 M160,0v320 M200,0v320 M240,0v320 M280,0v320 M0,40h320 M0,80h320 M0,120h320 M0,160h320 M0,200h320 M0,240h320 M0,280h320"
+        android:strokeColor="#1A67E8F9"
+        android:strokeWidth="1" />
+
+    <!-- 中央柔和青藍輝光 -->
+    <path android:pathData="M160,150m-110,0a110,110 0,1 1,220 0a110,110 0,1 1,-220 0">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:endX="160"
-                android:endY="320"
-                android:startX="160"
-                android:startY="0"
-                android:type="linear">
-                <item android:color="#061933" android:offset="0" />
-                <item android:color="#030B1B" android:offset="0.52" />
-                <item android:color="#01040B" android:offset="1" />
+                android:centerX="160"
+                android:centerY="150"
+                android:gradientRadius="110"
+                android:type="radial">
+                <item android:color="#2E5EEAD4" android:offset="0" />
+                <item android:color="#1A8B5CF6" android:offset="0.55" />
+                <item android:color="#00000000" android:offset="1" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- Caustic rays -->
-    <path
-        android:fillColor="#1A42E8E0"
-        android:pathData="M45,0 L88,0 L142,240 L64,240 Z" />
-    <path
-        android:fillColor="#1642E8E0"
-        android:pathData="M180,0 L232,0 L276,220 L198,220 Z" />
-
-    <!-- Hero Aqua Jellyfish -->
-    <path android:pathData="M126,144m-74,0a74,74 0,1 1,148 0a74,74 0,1 1,-148 0">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:centerX="126"
-                android:centerY="144"
-                android:gradientRadius="74"
-                android:type="radial">
-                <item android:color="#552EE8D6" android:offset="0" />
-                <item android:color="#002EE8D6" android:offset="1" />
-            </gradient>
-        </aapt:attr>
-    </path>
-    <path
-        android:pathData="M102,156 C96,192 114,224 98,266"
-        android:strokeColor="#992EE8D6"
-        android:strokeLineCap="round"
-        android:strokeWidth="3" />
-    <path
-        android:pathData="M118,158 C114,198 130,232 116,280"
-        android:strokeColor="#BBFF6B9D"
-        android:strokeLineCap="round"
-        android:strokeWidth="4" />
-    <path
-        android:pathData="M136,158 C142,196 128,232 142,276"
-        android:strokeColor="#AA2EE8D6"
-        android:strokeLineCap="round"
-        android:strokeWidth="3.5" />
-    <path
-        android:pathData="M150,156 C158,190 144,224 156,264"
-        android:strokeColor="#889B6BFF"
-        android:strokeLineCap="round"
-        android:strokeWidth="3" />
-    <path
-        android:pathData="M82,154 C82,114 102,94 126,94 C150,94 170,114 170,154 Q148,144 126,154 Q104,144 82,154 Z"
-        android:strokeColor="#CC9DFBF1"
-        android:strokeWidth="2.5">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:centerX="126"
-                android:centerY="126"
-                android:gradientRadius="52"
-                android:type="radial">
-                <item android:color="#EEFFFFFF" android:offset="0" />
-                <item android:color="#BB2EE8D6" android:offset="0.45" />
-                <item android:color="#669B6BFF" android:offset="1" />
-            </gradient>
-        </aapt:attr>
-    </path>
-
-    <!-- Secondary Coral Jellyfish -->
-    <path android:pathData="M236,198m-46,0a46,46 0,1 1,92 0a46,46 0,1 1,-92 0">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:centerX="236"
-                android:centerY="198"
-                android:gradientRadius="46"
-                android:type="radial">
-                <item android:color="#4DFF6B9D" android:offset="0" />
-                <item android:color="#00FF6B9D" android:offset="1" />
-            </gradient>
-        </aapt:attr>
-    </path>
-    <path
-        android:pathData="M224,206 C220,234 232,254 222,284"
-        android:strokeColor="#AAFF6B9D"
-        android:strokeLineCap="round"
-        android:strokeWidth="2.5" />
-    <path
-        android:pathData="M246,206 C252,234 240,256 250,284"
-        android:strokeColor="#AA9B6BFF"
-        android:strokeLineCap="round"
-        android:strokeWidth="2.5" />
-    <path
-        android:pathData="M210,204 C210,180 222,168 236,168 C250,168 262,180 262,204 Q249,198 236,204 Q223,198 210,204 Z"
-        android:strokeColor="#CCFBCFE8"
-        android:strokeWidth="2">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:centerX="236"
-                android:centerY="188"
-                android:gradientRadius="32"
-                android:type="radial">
-                <item android:color="#DDFFFFFF" android:offset="0" />
-                <item android:color="#BBFF6B9D" android:offset="0.5" />
-                <item android:color="#559B6BFF" android:offset="1" />
-            </gradient>
-        </aapt:attr>
-    </path>
+    <!-- Kurage 官方水母圖騰置中呈現 -->
+    <group
+        android:translateX="64"
+        android:translateY="62"
+        android:scaleX="1.5"
+        android:scaleY="1.5">
+        <path
+            android:pathData="M 28 58 C 28 30, 44 18, 64 18 C 84 18, 100 30, 100 58 C 96 63, 88 60, 82 57 C 76 62, 70 62, 64 58 C 58 62, 52 62, 46 57 C 40 60, 32 63, 28 58 Z"
+            android:strokeLineJoin="round"
+            android:strokeWidth="4.5">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:endX="105"
+                    android:endY="112"
+                    android:startX="23"
+                    android:startY="15"
+                    android:type="linear">
+                    <item android:color="#405EEAD4" android:offset="0" />
+                    <item android:color="#4067E8F9" android:offset="0.52" />
+                    <item android:color="#408B5CF6" android:offset="1" />
+                </gradient>
+            </aapt:attr>
+            <aapt:attr name="android:strokeColor">
+                <gradient
+                    android:endX="105"
+                    android:endY="112"
+                    android:startX="23"
+                    android:startY="15"
+                    android:type="linear">
+                    <item android:color="#FF5EEAD4" android:offset="0" />
+                    <item android:color="#FF67E8F9" android:offset="0.52" />
+                    <item android:color="#FF8B5CF6" android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:pathData="M 46 61 C 42 74, 48 84, 41 98" android:strokeColor="#FF5EEAD4" android:strokeLineCap="round" android:strokeWidth="3.8" />
+        <path android:pathData="M 56 62 C 53 76, 59 88, 54 106" android:strokeColor="#FF67E8F9" android:strokeLineCap="round" android:strokeWidth="3.8" />
+        <path android:pathData="M 64 62 C 66 78, 62 90, 66 108" android:strokeColor="#FF818CF8" android:strokeLineCap="round" android:strokeWidth="3.8" />
+        <path android:pathData="M 72 62 C 76 76, 70 88, 76 104" android:strokeColor="#FFA78BFA" android:strokeLineCap="round" android:strokeWidth="3.8" />
+        <path android:pathData="M 82 61 C 86 73, 80 83, 87 96" android:strokeColor="#FF8B5CF6" android:strokeLineCap="round" android:strokeWidth="3.8" />
+    </group>
 </vector>

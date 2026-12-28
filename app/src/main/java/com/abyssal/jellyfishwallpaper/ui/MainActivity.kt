@@ -29,7 +29,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
- * 動態桌布即時預覽與進階設定主介面。
+ * Kurage Ocean ASCII 動態桌布即時預覽與進階設定主介面。
  * 整合 Jetpack WindowManager 偵測 Galaxy Z Fold 8 摺疊狀態，並提供一鍵套用為系統動態桌布。
  */
 class MainActivity : AppCompatActivity() {
@@ -108,13 +108,14 @@ class MainActivity : AppCompatActivity() {
         selectPaletteButton(config.palette)
         selectFpsButton(config.fpsCap)
 
+        binding.sliderAsciiScale.value = config.asciiScale
         binding.sliderDensity.value = config.densityMultiplier
         binding.sliderSpeed.value = config.swimSpeed
         binding.sliderGlow.value = config.glowIntensity
         binding.sliderGyro.value = config.gyroSensitivity
 
-        binding.switchCaustics.isChecked = config.enableCaustics
-        binding.switchMarineSnow.isChecked = config.enableMarineSnow
+        binding.switchGrid.isChecked = config.enableGrid
+        binding.switchSparkles.isChecked = config.enableSparkles
         binding.switchSwipeParallax.isChecked = config.enableSwipeParallax
         binding.switchGyroParallax.isChecked = config.enableGyroParallax
         binding.switchAmoledBlack.isChecked = config.amoledPureBlack
@@ -138,7 +139,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // 預覽模式切換：自動 / 模擬 Fold 8 封面 10:16 / 模擬 Fold 8 展開 4:3
         binding.toggleFoldPreview.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (!isChecked) return@addOnButtonCheckedListener
             val forced = when (checkedId) {
@@ -149,19 +149,17 @@ class MainActivity : AppCompatActivity() {
             binding.previewView.setForcedFoldMode(forced)
         }
 
-        // 4 組配色主題切換
         binding.togglePalette.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (!isChecked) return@addOnButtonCheckedListener
             val selected = when (checkedId) {
-                R.id.btnPaletteAmoled -> ThemePalette.AMOLED_MIDNIGHT
-                R.id.btnPaletteCoral -> ThemePalette.CORAL_NEBULA
-                R.id.btnPaletteArctic -> ThemePalette.ARCTIC_TRENCH
-                else -> ThemePalette.ABYSSAL_BIOLUME
+                R.id.btnPaletteAuto -> ThemePalette.KURAGE_AUTO
+                R.id.btnPaletteThink -> ThemePalette.KURAGE_THINK
+                R.id.btnPaletteAmoled -> ThemePalette.KURAGE_AMOLED
+                else -> ThemePalette.KURAGE_HYBRID
             }
             updateConfig { it.copy(palette = selected) }
         }
 
-        // LTPO 幀率上限切換
         binding.toggleFps.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (!isChecked) return@addOnButtonCheckedListener
             val cap = when (checkedId) {
@@ -172,6 +170,9 @@ class MainActivity : AppCompatActivity() {
             updateConfig { it.copy(fpsCap = cap) }
         }
 
+        binding.sliderAsciiScale.addOnChangeListener { _, value, fromUser ->
+            if (fromUser) updateConfig { it.copy(asciiScale = value) }
+        }
         binding.sliderDensity.addOnChangeListener { _, value, fromUser ->
             if (fromUser) updateConfig { it.copy(densityMultiplier = value) }
         }
@@ -185,11 +186,11 @@ class MainActivity : AppCompatActivity() {
             if (fromUser) updateConfig { it.copy(gyroSensitivity = value) }
         }
 
-        binding.switchCaustics.setOnCheckedChangeListener { _, checked ->
-            updateConfig { it.copy(enableCaustics = checked) }
+        binding.switchGrid.setOnCheckedChangeListener { _, checked ->
+            updateConfig { it.copy(enableGrid = checked) }
         }
-        binding.switchMarineSnow.setOnCheckedChangeListener { _, checked ->
-            updateConfig { it.copy(enableMarineSnow = checked) }
+        binding.switchSparkles.setOnCheckedChangeListener { _, checked ->
+            updateConfig { it.copy(enableSparkles = checked) }
         }
         binding.switchSwipeParallax.setOnCheckedChangeListener { _, checked ->
             updateConfig { it.copy(enableSwipeParallax = checked) }
@@ -235,10 +236,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun selectPaletteButton(palette: ThemePalette) {
         val id = when (palette) {
-            ThemePalette.ABYSSAL_BIOLUME -> R.id.btnPaletteAbyssal
-            ThemePalette.AMOLED_MIDNIGHT -> R.id.btnPaletteAmoled
-            ThemePalette.CORAL_NEBULA -> R.id.btnPaletteCoral
-            ThemePalette.ARCTIC_TRENCH -> R.id.btnPaletteArctic
+            ThemePalette.KURAGE_HYBRID -> R.id.btnPaletteHybrid
+            ThemePalette.KURAGE_AUTO -> R.id.btnPaletteAuto
+            ThemePalette.KURAGE_THINK -> R.id.btnPaletteThink
+            ThemePalette.KURAGE_AMOLED -> R.id.btnPaletteAmoled
         }
         binding.togglePalette.check(id)
     }
@@ -254,6 +255,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateReadoutLabels() {
         binding.txtPaletteSubtitle.text = config.palette.subtitle
+        binding.txtAsciiScaleValue.text = "${(config.asciiScale * 100).roundToInt()}%"
         binding.txtDensityValue.text = "${(config.densityMultiplier * 100).roundToInt()}%"
         binding.txtSpeedValue.text = "${String.format("%.1f", config.swimSpeed)}x"
         binding.txtGlowValue.text = "${(config.glowIntensity * 100).roundToInt()}%"
@@ -265,15 +267,15 @@ class MainActivity : AppCompatActivity() {
     private fun updateFoldStatusBadge() {
         val p = latestProfile
         val modeText = if (p == null) {
-            "初始化構圖中"
+            "初始化 ASCII 矩陣中"
         } else if (p.isUnfolded) {
-            val count = (7 * config.densityMultiplier).roundToInt().coerceIn(2, 11)
-            "展開全景模式（4:3 內頁｜${count} 隻水母）"
+            val count = (p.baseJellyfishCount * config.densityMultiplier).roundToInt().coerceIn(1, 6)
+            "展開全景 4:3（${count} 隻 ASCII 水母）"
         } else {
-            val count = (3 * config.densityMultiplier).roundToInt().coerceIn(2, 11)
-            "封面聚焦模式（10:16 外屏｜${count} 隻水母）"
+            val count = (p.baseJellyfishCount * config.densityMultiplier).roundToInt().coerceIn(1, 6)
+            "封面聚焦 10:16（${count} 隻 ASCII 水母）"
         }
-        binding.txtFoldStatus.text = "$modeText  |  硬體姿態：$hardwarePostureLabel"
+        binding.txtFoldStatus.text = "$modeText  |  姿態：$hardwarePostureLabel"
     }
 
     private fun launchSystemLiveWallpaperPicker() {
