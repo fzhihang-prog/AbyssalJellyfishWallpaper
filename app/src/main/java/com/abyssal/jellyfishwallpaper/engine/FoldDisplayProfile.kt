@@ -4,9 +4,9 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * 摺疊螢幕顯示型態分類，針對 Samsung Galaxy Z Fold 8 雙螢幕最佳化：
- * - COVER_COMPACT：封面螢幕（5.5 吋、10:16、1972×1248），聚焦 2 隻主要 ASCII 水母。
- * - INNER_UNFOLDED：展開內頁（7.6 吋、4:3、2448×1848），呈現與 Kurage Theme 一致的左右對稱全景 4 隻以上 ASCII 水母。
+ * 摺疊螢幕顯示型態分類，針對 Samsung Galaxy Z Fold 8 雙螢幕高精細 ASCII 網格最佳化：
+ * - COVER_COMPACT：封面螢幕（5.5 吋、10:16、1972×1248），聚焦 2 隻精細 3D ASCII 水母。
+ * - INNER_UNFOLDED：展開內頁（7.6 吋、4:3、2448×1848），左右對稱全景 4 隻以上高密度 3D ASCII 水母。
  */
 enum class FoldDisplayMode {
     COVER_COMPACT,
@@ -55,8 +55,9 @@ data class FoldDisplayProfile(
                     density = safeDensity,
                     unfoldFactor = 0f,
                     baseJellyfishCount = 2,
-                    sparkleCount = 12,
-                    baseCellDp = 9.5f
+                    sparkleCount = 14,
+                    // 約 54~68 欄高精細 ASCII 網格，兼顧手機小屏可讀性與細膩度
+                    baseCellDp = 6.2f
                 )
                 FoldDisplayMode.INNER_UNFOLDED -> FoldDisplayProfile(
                     mode = FoldDisplayMode.INNER_UNFOLDED,
@@ -65,8 +66,9 @@ data class FoldDisplayProfile(
                     density = safeDensity,
                     unfoldFactor = 1f,
                     baseJellyfishCount = 4,
-                    sparkleCount = 22,
-                    baseCellDp = 10.5f
+                    sparkleCount = 24,
+                    // 展開 4:3 螢幕約 105~125 欄，高度還原 Kurage Theme 精細字元密度
+                    baseCellDp = 6.4f
                 )
             }
         }
